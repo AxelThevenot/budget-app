@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tableau de Bord Budgétaire</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="text-slate-700">
+
+    <div id="app" class="container mx-auto p-4 md:p-6 lg:p-8 max-w-7xl">
+
+        <header class="mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-slate-900">Tableau de Bord Budgétaire</h1>
+            <p class="text-slate-500 mt-1">Gérez les finances de votre foyer avec clarté et simplicité.</p>
+        </header>
+
+        <div class="mb-8 bg-white rounded-xl shadow-sm">
+            <nav id="main-nav" class="flex flex-wrap border-b border-slate-200">
+                <a data-view="dashboard" class="nav-link active">📊 Tableau de Bord</a>
+                <a data-view="transactions" class="nav-link">✍️ Transactions</a>
+                <a data-view="planning" class="nav-link">🗓️ Planification</a>
+                <a data-view="annual" class="nav-link">📈 Bilan Annuel</a>
+                <a data-view="config" class="nav-link">⚙️ Configuration</a>
+                <a data-view="specs" class="nav-link">📋 Spécifications</a>
+                <a data-view="docs" class="nav-link">📖 Documentation</a>
+            </nav>
+        </div>
+
+        <main id="app-content">
+            <!-- Dashboard View -->
+            <div id="dashboard-view" class="view space-y-6">
+                <div id="month-navigator-dashboard" class="flex justify-center items-center gap-4"></div>
+
+                <!-- Filters -->
+                <div class="card">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <h4 class="font-bold mb-2">Filtrer par personne</h4>
+                            <div id="dashboard-person-filter" class="flex space-x-2"></div>
+                        </div>
+                        <div>
+                            <h4 class="font-bold mb-2">Filtrer par compte</h4>
+                            <div id="dashboard-account-filter" class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-sm"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="dashboard-summary-cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"></div>
+
+                <div class="card">
+                    <h3 class="text-xl font-bold mb-4">Budget Restant ce Mois-ci</h3>
+                    <div id="dashboard-remaining-budget" class="space-y-2"></div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="card lg:col-span-1">
+                         <h3 class="text-xl font-bold text-center mb-4">Détail des Revenus</h3>
+                         <div id="dashboard-income-details"></div>
+                    </div>
+                    <div class="card lg:col-span-2">
+                        <h3 class="text-xl font-bold text-center mb-4">Répartition des Sorties par Type</h3>
+                        <div class="chart-container">
+                            <canvas id="dashboard-type-chart"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="card">
+                        <h3 class="text-xl font-bold text-center mb-4">Dépenses par Catégorie</h3>
+                        <div class="chart-container h-[400px]">
+                            <canvas id="dashboard-category-chart"></canvas>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <h3 class="text-xl font-bold text-center mb-4">Bilan par Personne</h3>
+                        <div class="chart-container h-[400px]">
+                             <canvas id="personal-breakdown-chart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Transactions View -->
+            <div id="transactions-view" class="view hidden space-y-6">
+                 <div id="month-navigator-transactions" class="flex justify-center items-center gap-4"></div>
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="lg:col-span-1 card h-fit">
+                        <h3 class="text-xl font-bold mb-4">Ajouter une Transaction</h3>
+                        <form id="add-transaction-form" class="space-y-4">
+                            <input type="date" id="trans-date" class="w-full p-2 border rounded-lg" required>
+                            <input type="text" id="trans-desc" placeholder="Description" class="w-full p-2 border rounded-lg" required>
+                            <input type="number" id="trans-amount" placeholder="Montant (positif)" step="0.01" class="w-full p-2 border rounded-lg" required>
+                            <select id="trans-category" class="w-full p-2 border rounded-lg bg-slate-50" required></select>
+                            <select id="trans-subcategory" class="w-full p-2 border rounded-lg bg-slate-50" required></select>
+                            <select id="trans-payer" class="w-full p-2 border rounded-lg" required></select>
+                            <select id="trans-account" class="w-full p-2 border rounded-lg" required></select>
+                            <button type="submit" class="w-full bg-lime-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-lime-800 transition-colors">Ajouter</button>
+                        </form>
+                    </div>
+                    <div class="lg:col-span-2 card">
+                        <h3 class="text-xl font-bold mb-4">Historique du mois</h3>
+                        <p class="text-sm text-slate-400 -mt-3 mb-4">Cliquez sur une ligne pour l'éditer.</p>
+                        <div class="overflow-x-auto max-h-[500px]">
+                            <table class="w-full text-left text-sm">
+                                <thead>
+                                    <tr class="border-b sticky top-0 bg-white">
+                                        <th class="p-2">Date</th>
+                                        <th class="p-2">Description</th>
+                                        <th class="p-2">Créditeur</th>
+                                        <th class="p-2">Débiteur</th>
+                                        <th class="p-2 text-right">Montant</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="transactions-table-body">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Planning View -->
+            <div id="planning-view" class="view hidden space-y-6">
+                 <div class="flex justify-between items-center flex-wrap gap-4">
+                    <div id="month-navigator-planning" class="flex justify-start items-center gap-4"></div>
+                    <button id="planning-lock-btn" class="flex items-center space-x-2 p-2 rounded-lg bg-slate-100 hover:bg-slate-200 transition-colors">
+                        <span id="planning-lock-icon">🔒</span>
+                        <span id="planning-lock-text">Verrouiller</span>
+                    </button>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
+                    <div id="planning-container" class="lg:col-span-3 card">
+                        <!-- Content is rendered dynamically by renderPlanning -->
+                    </div>
+                    <div id="planning-summary-container" class="lg:col-span-2 space-y-6">
+                        <div class="card">
+                             <h3 class="text-xl font-bold mb-4">Bilan Base Zéro</h3>
+                             <div id="budget-remaining-container"></div>
+                        </div>
+                        <div class="card">
+                            <h3 class="text-xl font-bold mb-4">Résumé du Budget</h3>
+                            <div id="planning-summary-dashboard"></div>
+                        </div>
+                        <div class="card">
+                            <h3 class="text-xl font-bold mb-4">Versements Initiaux Recommandés</h3>
+                            <div id="initial-payments-details">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Annual View -->
+            <div id="annual-view" class="view hidden space-y-6">
+                <h2 class="text-2xl font-bold text-slate-800">Bilan Annuel</h2>
+                <div id="annual-summary-cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"></div>
+                 <div class="card">
+                    <h3 class="text-xl font-bold mb-4">Analyse Annuelle des Dépenses</h3>
+                    <div id="annual-expense-analysis" class="space-y-2"></div>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="card">
+                        <h3 class="text-xl font-bold text-center mb-4">Flux Mensuels (Revenus vs Sorties)</h3>
+                        <div class="chart-container h-[400px]">
+                            <canvas id="annual-income-expenses-chart"></canvas>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <h3 class="text-xl font-bold text-center mb-4">Composition des Dépenses Annuelles</h3>
+                        <div class="chart-container h-[400px]">
+                            <canvas id="annual-expense-type-chart"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="lg:col-span-1 card h-fit">
+                        <h3 class="text-xl font-bold mb-4">Ajouter un Virement / Rattrapage</h3>
+                        <form id="add-transfer-form" class="space-y-4">
+                            <input type="date" id="transfer-date" class="w-full p-2 border rounded-lg" required>
+                            <input type="number" id="transfer-amount" placeholder="Montant" step="0.01" class="w-full p-2 border rounded-lg" required>
+                            <select id="transfer-subcategory" class="w-full p-2 border rounded-lg bg-slate-50" required></select>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label for="transfer-from-account" class="text-sm font-semibold">Du Compte</label>
+                                    <select id="transfer-from-account" class="w-full p-2 border rounded-lg" required></select>
+                                </div>
+                                <div>
+                                    <label for="transfer-to-account" class="text-sm font-semibold">Au Compte</label>
+                                    <select id="transfer-to-account" class="w-full p-2 border rounded-lg" required></select>
+                                </div>
+                            </div>
+                            <input type="text" id="transfer-desc" placeholder="Description (ex: Rattrapage Juillet)" class="w-full p-2 border rounded-lg" required>
+                            <button type="submit" class="w-full bg-sky-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-sky-700 transition-colors">Ajouter Virement</button>
+                        </form>
+                    </div>
+                    <div class="lg:col-span-2 card">
+                        <h3 class="text-xl font-bold mb-4">Historique des Virements & Rattrapages</h3>
+                        <div class="overflow-x-auto max-h-[500px]">
+                            <table class="w-full text-left text-sm">
+                                <thead>
+                                    <tr class="border-b sticky top-0 bg-white">
+                                        <th class="p-2">Date</th>
+                                        <th class="p-2">Description</th>
+                                        <th class="p-2">Créditeur</th>
+                                        <th class="p-2">Débiteur</th>
+                                        <th class="p-2 text-right">Montant</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="transfers-table-body">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="card">
+                    <h3 class="text-xl font-bold mb-4">Rééquilibrage des Comptes Physiques</h3>
+                     <p class="text-sm text-slate-500 -mt-3 mb-4">Compare le solde réel de chaque compte avec sa cible théorique (où l'épargne nette de chacun est dans son compte individuel principal) et suggère les virements pour y parvenir.</p>
+                    <div id="annual-rebalancing-container"></div>
+                </div>
+            </div>
+
+            <!-- Config View -->
+            <div id="config-view" class="view hidden space-y-6">
+                <h2 class="text-2xl font-bold text-slate-800">Configuration</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="card">
+                        <h3 class="text-xl font-bold mb-4">Personnes</h3>
+                        <div class="space-y-2">
+                            <div>
+                                <label for="person1-name" class="font-semibold">Personne 1:</label>
+                                <input type="text" id="person1-name" class="w-full p-2 border rounded-lg mt-1">
+                            </div>
+                            <div>
+                                <label for="person2-name" class="font-semibold">Personne 2:</label>
+                                <input type="text" id="person2-name" class="w-full p-2 border rounded-lg mt-1">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <h3 class="text-xl font-bold mb-4">Comptes</h3>
+                        <div id="config-accounts-container" class="space-y-2"></div>
+                        <button id="add-account-btn" class="mt-4 bg-slate-200 text-slate-800 font-bold py-2 px-4 rounded-lg hover:bg-slate-300 transition-colors text-sm">Ajouter un compte</button>
+                    </div>
+                </div>
+                 <div class="card">
+                    <h3 class="text-xl font-bold mb-4">Catégories & Sous-catégories</h3>
+                    <div id="config-categories-container" class="space-y-4"></div>
+                    <button id="add-category-btn" class="mt-4 bg-slate-200 text-slate-800 font-bold py-2 px-4 rounded-lg hover:bg-slate-300 transition-colors text-sm">Ajouter une catégorie</button>
+                </div>
+                <div class="flex justify-end">
+                    <button id="save-config-btn" class="bg-lime-700 text-white font-bold py-2 px-6 rounded-lg hover:bg-lime-800 transition-colors">Sauvegarder la Configuration</button>
+                </div>
+            </div>
+
+            <!-- Specs View -->
+            <div id="specs-view" class="view hidden card prose max-w-full"></div>
+
+            <!-- Docs View -->
+            <div id="docs-view" class="view hidden card prose max-w-full"></div>
+        </main>
+    </div>
+
+    <!-- Edit Transaction Modal -->
+    <div id="edit-transaction-modal" class="modal-overlay fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-50">
+        <div class="card w-full max-w-md">
+            <h3 class="text-xl font-bold mb-4">Éditer la Transaction</h3>
+            <form id="edit-transaction-form" class="space-y-4">
+                <input type="hidden" id="edit-trans-id">
+                <input type="date" id="edit-trans-date" class="w-full p-2 border rounded-lg" required>
+                <input type="text" id="edit-trans-desc" placeholder="Description" class="w-full p-2 border rounded-lg" required>
+                <input type="number" id="edit-trans-amount" placeholder="Montant" step="0.01" class="w-full p-2 border rounded-lg" required>
+                <select id="edit-trans-category" class="w-full p-2 border rounded-lg bg-slate-50" required></select>
+                <select id="edit-trans-subcategory" class="w-full p-2 border rounded-lg bg-slate-50" required></select>
+                <select id="edit-trans-payer" class="w-full p-2 border rounded-lg" required></select>
+                <select id="edit-trans-account" class="w-full p-2 border rounded-lg" required></select>
+                <div class="flex justify-between items-center pt-4">
+                    <button type="button" id="delete-transaction-btn" class="bg-red-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-700 transition-colors">Supprimer</button>
+                    <div>
+                        <button type="button" id="cancel-edit-btn" class="bg-slate-200 text-slate-800 font-bold py-2 px-4 rounded-lg hover:bg-slate-300 transition-colors mr-2">Annuler</button>
+                        <button type="submit" class="bg-lime-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-lime-800 transition-colors">Sauvegarder</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit Transfer Modal -->
+    <div id="edit-transfer-modal" class="modal-overlay fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-50">
+        <div class="card w-full max-w-md">
+            <h3 class="text-xl font-bold mb-4">Éditer le Virement</h3>
+            <form id="edit-transfer-form" class="space-y-4">
+                <input type="hidden" id="edit-transfer-id">
+                <input type="date" id="edit-transfer-date" class="w-full p-2 border rounded-lg" required>
+                <input type="text" id="edit-transfer-desc" placeholder="Description" class="w-full p-2 border rounded-lg" required>
+                <input type="number" id="edit-transfer-amount" placeholder="Montant" step="0.01" class="w-full p-2 border rounded-lg" required>
+                <select id="edit-transfer-subcategory" class="w-full p-2 border rounded-lg bg-slate-50" required></select>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label for="edit-transfer-from-account" class="text-sm font-semibold">Du Compte</label>
+                        <select id="edit-transfer-from-account" class="w-full p-2 border rounded-lg" required></select>
+                    </div>
+                    <div>
+                        <label for="edit-transfer-to-account" class="text-sm font-semibold">Au Compte</label>
+                        <select id="edit-transfer-to-account" class="w-full p-2 border rounded-lg" required></select>
+                    </div>
+                </div>
+                <div class="flex justify-between items-center pt-4">
+                    <button type="button" id="delete-transfer-btn" class="bg-red-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-700 transition-colors">Supprimer</button>
+                    <div>
+                        <button type="button" id="cancel-edit-transfer-btn" class="bg-slate-200 text-slate-800 font-bold py-2 px-4 rounded-lg hover:bg-slate-300 transition-colors mr-2">Annuler</button>
+                        <button type="submit" class="bg-lime-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-lime-800 transition-colors">Sauvegarder</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Generic Modal for Confirmations/Alerts -->
+    <div id="generic-modal" class="modal-overlay fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-50">
+        <div class="card w-full max-w-sm text-center">
+            <p id="generic-modal-text" class="text-lg mb-6"></p>
+            <div id="generic-modal-actions">
+                <!-- Buttons will be injected here -->
+            </div>
+        </div>
+    </div>
+
+    <script src="js/state.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
