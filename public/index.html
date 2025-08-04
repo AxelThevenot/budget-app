@@ -36,12 +36,9 @@
             <div id="dashboard-view" class="view space-y-6">
                 <div class="flex justify-between items-center">
                     <div id="month-navigator-dashboard" class="flex justify-center items-center gap-4"></div>
-                    <div id="dashboard-period-toggle" class="toggle-switch">
-                        <input type="checkbox" id="period-toggle-checkbox" class="toggle-switch-checkbox" data-period-monthly="monthly" data-period-annual="annual">
-                        <label class="toggle-switch-label" for="period-toggle-checkbox">
-                            <span class="toggle-switch-inner"></span>
-                            <span class="toggle-switch-switch"></span>
-                        </label>
+                    <div id="dashboard-period-toggle" class="flex items-center space-x-2 p-1 bg-slate-200 rounded-lg">
+                        <button data-period="monthly" class="period-btn active px-4 py-1 rounded-md text-sm font-semibold">Mensuel</button>
+                        <button data-period="annual" class="period-btn px-4 py-1 rounded-md text-sm font-semibold">Annuel</button>
                     </div>
                 </div>
 
@@ -66,52 +63,38 @@
                     <div id="expense-analysis-container" class="space-y-2"></div>
                 </div>
 
-                <!-- Monthly Charts -->
-                <div id="monthly-charts-container" class="space-y-6">
+                <!-- Charts -->
+                <div id="charts-container" class="space-y-6">
+                    <div id="charts-container" class="space-y-6">
                     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                         <div class="card lg:col-span-1">
-                             <h3 class="text-xl font-bold text-center mb-4">Détail des Revenus</h3>
-                             <div id="dashboard-income-details"></div>
+                             <h3 id="chart-title-1" class="text-xl font-bold text-center mb-4"></h3>
+                             <div id="chart-slot-1" class="chart-container">
+                                 <!-- Monthly: Income Details, Annual: TBD -->
+                             </div>
                         </div>
                         <div class="card lg:col-span-2">
-                            <h3 class="text-xl font-bold text-center mb-4">Répartition des Sorties par Type</h3>
+                            <h3 id="chart-title-2" class="text-xl font-bold text-center mb-4"></h3>
                             <div class="chart-container">
-                                <canvas id="dashboard-type-chart"></canvas>
+                                <canvas id="chart-canvas-2"></canvas>
                             </div>
                         </div>
                     </div>
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                         <div class="card">
-                            <h3 class="text-xl font-bold text-center mb-4">Dépenses par Catégorie</h3>
+                            <h3 id="chart-title-3" class="text-xl font-bold text-center mb-4"></h3>
                             <div class="chart-container h-[400px]">
-                                <canvas id="dashboard-category-chart"></canvas>
+                                <canvas id="chart-canvas-3"></canvas>
                             </div>
                         </div>
                         <div class="card">
-                            <h3 class="text-xl font-bold text-center mb-4">Bilan par Personne</h3>
+                            <h3 id="chart-title-4" class="text-xl font-bold text-center mb-4"></h3>
                             <div class="chart-container h-[400px]">
-                                 <canvas id="personal-breakdown-chart"></canvas>
+                                 <canvas id="chart-canvas-4"></canvas>
                             </div>
                         </div>
                     </div>
                 </div>
-
-                <!-- Annual Charts -->
-                <div id="annual-charts-container" class="hidden space-y-6">
-                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                        <div class="card">
-                            <h3 class="text-xl font-bold text-center mb-4">Flux Mensuels (Revenus vs Sorties)</h3>
-                            <div class="chart-container h-[400px]">
-                                <canvas id="annual-income-expenses-chart"></canvas>
-                            </div>
-                        </div>
-                        <div class="card">
-                            <h3 class="text-xl font-bold text-center mb-4">Composition des Dépenses Annuelles</h3>
-                            <div class="chart-container h-[400px]">
-                                <canvas id="annual-expense-type-chart"></canvas>
-                            </div>
-                        </div>
-                    </div>
                 </div>
             </div>
 

@@ -55,6 +55,7 @@ const renderAll = () => {
     renderDashboard();
     renderTransactions(month);
     renderPlanning(month);
+    renderAccountsView();
     renderConfig();
     updateActiveNav();
 };
@@ -112,23 +113,14 @@ const renderMonthNavigators = (currentMonth) => {
 const renderDashboard = () => {
     const isAnnual = state.dashboardPeriod === 'annual';
     document.getElementById('month-navigator-dashboard').style.visibility = isAnnual ? 'hidden' : 'visible';
-    document.getElementById('monthly-charts-container').classList.toggle('hidden', isAnnual);
-    document.getElementById('annual-charts-container').classList.toggle('hidden', !isAnnual);
 
-    renderDashboardFilters(); // Keep filters for both views
+    renderDashboardFilters();
 
     const { filteredTransactions, budgetItems } = getFilteredDashboardData();
 
     renderDashboardSummaryCards(filteredTransactions);
     renderHierarchicalRemainingView(document.getElementById('expense-analysis-container'), budgetItems, filteredTransactions);
-
-    if (isAnnual) {
-        renderAnnualCharts(filteredTransactions);
-    } else {
-        renderDashboardIncomeDetails(filteredTransactions);
-        renderDashboardCharts(filteredTransactions);
-        renderPersonalBreakdownChart(filteredTransactions, state.currentMonth);
-    }
+    renderUnifiedDashboardCharts(filteredTransactions, budgetItems);
 };
 
 const getFilteredDashboardData = () => {
@@ -241,7 +233,7 @@ const renderDashboardSummaryCards = (transactions) => {
         <div class="card text-center">
             <h3 class="text-lg font-semibold text-slate-500">Épargne Totale</h3>
             <p class="text-2xl font-bold" style="color: ${COLORS.EPARGNE};">${formatCurrency(totalSaved)}</p>
-            ${state.dashboardPeriod === 'annual' ? `<p class="text-xs text-slate-400 mt-1">${formatCurrency(plannedSavings)} placés + ${formatCurrency(remainder)} restants</p>` : ''}
+            <p class="text-xs text-slate-400 mt-1">${formatCurrency(plannedSavings)} placés + ${formatCurrency(remainder)} restants</p>
         </div>
         <div class="card text-center">
             <h3 class="text-lg font-semibold text-slate-500">Taux d'épargne</h3>
@@ -250,8 +242,7 @@ const renderDashboardSummaryCards = (transactions) => {
     `;
 };
 
-const renderDashboardIncomeDetails = (transactions) => {
-    const container = document.getElementById('dashboard-income-details');
+const renderDashboardIncomeDetails = (container, transactions) => {
     if (!container) return;
     const incomeTransactions = transactions.filter(t => state.config.categories.find(c => c.name === t.category)?.type === 'Revenus');
 
@@ -280,13 +271,6 @@ const renderDashboardIncomeDetails = (transactions) => {
     `;
 };
 
-const renderPersonalBreakdownChart = (transactions, month) => {
-    // This function is intentionally left empty as per user request.
-};
-
-const renderDashboardCharts = (transactions) => {
-    // This function is intentionally left empty as per user request.
-};
 // #endregion
 
 // #region Transactions
@@ -434,10 +418,12 @@ const renderEditablePlanningView = (container, budgetItems, isLocked) => {
                 if (!isLocked) {
                     cat.subcategories.forEach(sc => {
                         if (!budgetedSubcategories.has(sc)) {
-                            categoryTableHtml += `<tr class="border-b border-slate-100 add-unbudgeted-item cursor-pointer hover:bg-lime-50" data-category="${cat.name}" data-subcategory="${sc}">
-                                                    <td class="p-2 unbudgeted-text">Non budgétisé</td>
-                                                    <td class="p-2 category-name-text">${sc}</td>
-                                                    <td class="p-2 text-right" colspan="2"><span class="text-lime-700 font-bold text-lg">+</span></td>
+                            categoryTableHtml += `<tr class="add-unbudgeted-item cursor-pointer hover:bg-lime-50/50" data-category="${cat.name}" data-subcategory="${sc}">
+                                                    <td class="p-2" colspan="4">
+                                                        <span class="unbudgeted-text">Non budgétisé:</span>
+                                                        <span class="category-name-text ml-2">${sc}</span>
+                                                        <span class="text-lime-600 font-bold float-right">+</span>
+                                                    </td>
                                                   </tr>`;
                         }
                     });
@@ -666,9 +652,28 @@ const renderPlanningSummaryDashboard = (month) => {
 };
 // #endregion
 
-const renderAnnualCharts = (transactions) => {};
+// #region Accounts
+const renderAccountsView = () => {
+    // Populate transfer form dropdowns
+    const subcatSelect = document.getElementById('transfer-subcategory');
+    const fromSelect = document.getElementById('transfer-from-account');
+    const toSelect = document.getElementById('transfer-to-account');
 
-const renderAnnualTransfersTable = (transactions) => {
+    if (subcatSelect && fromSelect && toSelect) {
+        const transferCategory = state.config.categories.find(c => c.type === 'Virement');
+        subcatSelect.innerHTML = transferCategory.subcategories.map(sc => `<option value="${sc}">${sc}</option>`).join('');
+
+        const accountOptions = state.config.accounts.map(a => `<option value="${a.name}">${a.name}</option>`).join('');
+        fromSelect.innerHTML = accountOptions;
+        toSelect.innerHTML = accountOptions;
+    }
+
+    // Render tables
+    renderTransfersTable(state.transactions);
+    renderAnnualRebalancing(state.transactions);
+};
+
+const renderTransfersTable = (transactions) => {
     const transfersTbody = document.getElementById('transfers-table-body');
     if (!transfersTbody) return;
     transfersTbody.innerHTML = '';
@@ -979,7 +984,6 @@ const populateFormDropdowns = (formIdPrefix) => {
     toAccountSelect.innerHTML = accountOptions;
 
     authorSelect.innerHTML = state.config.people.map(p => `<option value="${p}">${p}</option>`).join('');
-    repartitionSelect.innerHTML = getRepartitionOptionsHTML();
 
     const updateSubcategoriesAndFields = () => {
         const selectedCategoryName = categorySelect.value;
@@ -987,6 +991,13 @@ const populateFormDropdowns = (formIdPrefix) => {
         subcategorySelect.innerHTML = category ? category.subcategories.map(sc => `<option value="${sc}">${sc}</option>`).join('') : '';
 
         if (category) {
+            // Filter repartition options based on category type
+            let repartitionOptions = state.config.repartitionModes;
+            if (category.type === 'Revenus') {
+                repartitionOptions = repartitionOptions.filter(m => m !== 'PRORATA');
+            }
+            repartitionSelect.innerHTML = repartitionOptions.map(m => `<option value="${m}">${getRepartitionLabel(m)}</option>`).join('');
+
             if (category.type === 'Revenus') {
                 fromAccountSelect.disabled = true;
                 fromAccountSelect.value = 'Externe';
@@ -1063,5 +1074,63 @@ const openEditTransferModal = (transferId) => {
 const closeEditTransferModal = () => {
     const modal = document.getElementById('edit-transfer-modal');
     if (modal) modal.classList.add('hidden');
+};
+// #endregion
+
+
+// --- Chart Rendering ---
+const destroyAllCharts = () => {
+    Object.values(charts).forEach(chart => {
+        if (chart) chart.destroy();
+    });
+};
+
+const renderAnnualCharts = (transactions) => {
+    // This function is intentionally left empty as per user request.
+};
+
+const renderDashboardCharts = (transactions) => {
+    // This function is intentionally left empty as per user request.
+};
+
+const renderUnifiedDashboardCharts = (transactions, budgetItems) => {
+    destroyAllCharts();
+    const isAnnual = state.dashboardPeriod === 'annual';
+
+    // Chart Slot 1: Income Details (Monthly) vs. Annual Income Breakdown (Annual)
+    const title1 = document.getElementById('chart-title-1');
+    const slot1 = document.getElementById('chart-slot-1');
+    slot1.innerHTML = ''; // Clear previous content
+    if (isAnnual) {
+        title1.textContent = 'Répartition des Revenus Annuels';
+        const canvas = document.createElement('canvas');
+        slot1.appendChild(canvas);
+        // renderAnnualIncomeBreakdownChart(canvas.getContext('2d'), transactions);
+    } else {
+        title1.textContent = 'Détail des Revenus';
+        renderDashboardIncomeDetails(slot1, transactions); // This function now appends to the provided slot
+    }
+
+    // Chart Slot 2: Outflows by Type
+    const title2 = document.getElementById('chart-title-2');
+    title2.textContent = isAnnual ? 'Composition des Dépenses Annuelles' : 'Répartition des Sorties par Type';
+    // renderOutflowByTypeChart(document.getElementById('chart-canvas-2').getContext('2d'), transactions);
+
+
+    // Chart Slot 3: Category Breakdown (Monthly) vs. Monthly Flows (Annual)
+    const title3 = document.getElementById('chart-title-3');
+    const canvas3 = document.getElementById('chart-canvas-3');
+    if (isAnnual) {
+        title3.textContent = 'Flux Mensuels (Revenus vs Sorties)';
+        // renderMonthlyFlowsChart(canvas3.getContext('2d'), transactions);
+    } else {
+        title3.textContent = 'Dépenses par Catégorie';
+        // renderCategorySpendChart(canvas3.getContext('2d'), transactions);
+    }
+
+    // Chart Slot 4: Personal Breakdown
+    const title4 = document.getElementById('chart-title-4');
+    title4.textContent = 'Bilan par Personne';
+    // renderPersonalBreakdownChart(document.getElementById('chart-canvas-4').getContext('2d'), transactions, budgetItems);
 };
 // #endregion

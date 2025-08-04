@@ -48,7 +48,7 @@ document.addEventListener('DOMContentLoaded', () => {
             subcategory: document.getElementById('trans-subcategory').value,
             fromAccount: fromAccountField.disabled ? 'Externe' : fromAccountField.value,
             toAccount: toAccountField.disabled ? 'Externe' : toAccountField.value,
-            author: document.getElementById('trans-payer').value,
+            author: document.getElementById('trans-author').value,
             repartition: document.getElementById('trans-repartition').value,
         };
 
@@ -129,10 +129,11 @@ document.addEventListener('DOMContentLoaded', () => {
             state.planningLocked[month] = false;
             renderPlanning(month);
             saveData();
-        } else if (e.target.matches('.add-unbudgeted-item')) {
+        } else if (e.target.closest('.add-unbudgeted-item')) {
+            const row = e.target.closest('.add-unbudgeted-item');
             const month = state.currentMonth;
-            const categoryName = e.target.dataset.category;
-            const subcategoryName = e.target.dataset.subcategory;
+            const categoryName = row.dataset.category;
+            const subcategoryName = row.dataset.subcategory;
             const category = state.config.categories.find(c => c.name === categoryName);
             if (!category) return;
 
@@ -175,7 +176,7 @@ document.addEventListener('DOMContentLoaded', () => {
             transaction.subcategory = document.getElementById('edit-trans-subcategory').value;
             transaction.fromAccount = document.getElementById('edit-trans-from-account').value;
             transaction.toAccount = document.getElementById('edit-trans-to-account').value;
-            transaction.author = document.getElementById('edit-trans-payer').value;
+            transaction.author = document.getElementById('edit-trans-author').value;
             transaction.repartition = document.getElementById('edit-trans-repartition').value;
         }
         saveData();
@@ -208,7 +209,7 @@ document.addEventListener('DOMContentLoaded', () => {
             subcategory: document.getElementById('transfer-subcategory').value,
             fromAccount: document.getElementById('transfer-from-account').value,
             toAccount: document.getElementById('transfer-to-account').value,
-            payer: 'N/A', // Author is not relevant for internal transfers
+            author: 'N/A', // Author is not relevant for internal transfers
             repartition: 'EGAL' // Default repartition for transfers
         };
         state.transactions.push(newTransfer);
@@ -313,9 +314,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    document.getElementById('dashboard-period-toggle')?.addEventListener('change', e => {
-        if (e.target.matches('#period-toggle-checkbox')) {
-            state.dashboardPeriod = e.target.checked ? 'annual' : 'monthly';
+    document.getElementById('dashboard-period-toggle')?.addEventListener('click', e => {
+        if (e.target.matches('.period-btn')) {
+            state.dashboardPeriod = e.target.dataset.period;
+            // Update active class
+            document.querySelectorAll('.period-btn').forEach(btn => btn.classList.remove('active'));
+            e.target.classList.add('active');
             renderDashboard();
         }
     });
