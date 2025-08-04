@@ -332,18 +332,12 @@ const renderPlanning = (month) => {
     const container = document.getElementById('planning-container');
     if (!container) return;
 
-    const budgetItems = state.budgets[month] || [];
-    const isLocked = state.planningLocked[month] ?? true; // Default to locked
-
-    const hasBudgetItems = budgetItems.length > 0;
+    const budgetItems = state.budgets[month];
+    const isLocked = state.planningLocked[month] ?? (budgetItems === undefined);
 
     const lockBtnContainer = document.getElementById('planning-lock-btn-container');
     if (lockBtnContainer) {
-        if (hasBudgetItems) {
-            lockBtnContainer.classList.remove('hidden');
-        } else {
-            lockBtnContainer.classList.add('hidden');
-        }
+        lockBtnContainer.classList.toggle('hidden', budgetItems === undefined);
     }
 
     renderEditablePlanningView(container, budgetItems, isLocked);
@@ -372,26 +366,14 @@ const renderEditablePlanningView = (container, budgetItems, isLocked) => {
     container.innerHTML = '';
     const month = state.currentMonth;
 
-    if (budgetItems.length === 0 && isLocked) {
+    if (budgetItems === undefined) {
         container.innerHTML = `
             <div class="text-center p-8">
                 <p class="mb-4">Aucun budget défini pour ce mois.</p>
                 <button id="create-empty-budget-btn" class="bg-lime-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-lime-800 transition-colors">
                     Commencer la planification
                 </button>
-            </div>
-        `;
-        return;
-    }
-
-    if (budgetItems.length === 0 && !isLocked) {
-         container.innerHTML = `
-            <div class="text-center p-8">
-                <p class="mb-4">Aucun budget défini pour ce mois.</p>
-                <button id="create-empty-budget-btn" class="bg-lime-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-lime-800 transition-colors">
-                    Commencer la planification
-                </button>
-                <button id="prefill-budget-btn" class="bg-sky-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-sky-700 transition-colors ml-4">
+                 <button id="prefill-budget-btn" class="bg-sky-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-sky-700 transition-colors ml-4">
                     Copier le mois précédent
                 </button>
             </div>
@@ -399,52 +381,73 @@ const renderEditablePlanningView = (container, budgetItems, isLocked) => {
         return;
     }
 
+    if (budgetItems.length === 0 && !isLocked) {
+         container.innerHTML += `
+            <div class="text-center p-8 bg-slate-50 rounded-lg">
+                <p class="mb-4">Le budget de ce mois est vide. Ajoutez des lignes ou copiez le mois précédent.</p>
+                <button id="prefill-budget-btn" class="bg-sky-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-sky-700 transition-colors ml-4">
+                    Copier le mois précédent
+                </button>
+            </div>
+        `;
+    }
+
     state.config.types.filter(type => type !== 'Virement').forEach(type => {
-        const typeColorClass = `text-lime-700`; // Apply lime color to type titles
+        const typeColorClass = `text-lime-700`;
 
         let allCategoriesHtmlForType = '';
         let totalTypeBudgeted = 0;
         let hasContentForType = false;
 
-        state.config.categories.filter(c => c.type === type).forEach(cat => {
+        const categoriesForType = state.config.categories.filter(c => c.type === type);
+        if (categoriesForType.length === 0) return;
+
+        categoriesForType.forEach(cat => {
             const itemsForCategory = budgetItems.filter(item => cat.subcategories.includes(item.subcategory));
-            let categoryTableHtml = '';
-            hasContentForType = true;
             const budgetedSubcategories = new Set(itemsForCategory.map(item => item.subcategory));
             const catTotalBudgeted = itemsForCategory.reduce((sum, item) => sum + item.amount, 0);
-            totalTypeBudgeted += catTotalBudgeted;
 
-            categoryTableHtml += `<div class="mb-4">
-                <h4 class="font-semibold text-lime-700 mb-1">${cat.name}</h4>
-                <table class="w-full text-sm">
-                    <thead><tr class="text-left text-slate-500">
-                        <th class="p-2 font-medium w-2/5">Description</th><th class="p-2 font-medium">Sous-catégorie</th>
-                        <th class="p-2 font-medium">Répartition</th><th class="p-2 font-medium text-right">Budget</th>
-                    </tr></thead><tbody>`;
+            if (itemsForCategory.length > 0 || !isLocked) {
+                 hasContentForType = true;
+                 totalTypeBudgeted += catTotalBudgeted;
 
-            itemsForCategory.forEach(item => {
-                categoryTableHtml += `<tr class="border-b border-slate-100 group" data-id="${item.id}">
-                    <td class="p-2"><input type="text" class="w-full p-1 border rounded-md budget-item-desc" value="${item.description}" placeholder="Description (optionnel)" ${isLocked ? 'disabled' : ''}></td>
-                    <td class="p-2"><select class="w-full p-1 border rounded-md bg-slate-50 budget-item-subcategory" ${isLocked ? 'disabled' : ''}>${cat.subcategories.map(sc => `<option value="${sc}" ${sc === item.subcategory ? 'selected' : ''}>${sc}</option>`).join('')}</select></td>
-                    <td class="p-2"><select class="w-full p-1 border rounded-md bg-slate-50 budget-item-repartition" ${isLocked ? 'disabled' : ''}>${getRepartitionOptionsHTML(item.repartition)}</select></td>
-                    <td class="p-2 relative">
-                        <input type="number" step="0.01" class="w-full p-1 border rounded-md text-right budget-item-amount" value="${item.amount}" ${isLocked ? 'disabled' : ''}>
-                        ${isLocked ? '' : '<button class="delete-budget-item absolute -right-2 top-1 text-red-400 hover:text-red-600 text-lg font-bold opacity-0 group-hover:opacity-100 transition-opacity">&times;</button>'}
-                    </td></tr>`;
-            });
+                let categoryTableHtml = `<div class="mb-4">
+                    <h4 class="font-semibold text-lime-700 mb-1">${cat.name}</h4>
+                    <table class="w-full text-sm">
+                        ${!isLocked ? `<thead><tr class="text-left text-slate-500">
+                            <th class="p-2 font-medium w-2/5">Description</th><th class="p-2 font-medium">Sous-catégorie</th>
+                            <th class="p-2 font-medium">Répartition</th><th class="p-2 font-medium text-right">Budget</th>
+                        </tr></thead>` : ''}
+                        <tbody>`;
 
-            if (!isLocked) {
-                cat.subcategories.forEach(sc => {
-                    if (!budgetedSubcategories.has(sc)) {
-                        categoryTableHtml += `<tr class="border-b border-slate-100 add-unbudgeted-item text-lime-700 cursor-pointer" data-category="${cat.name}" data-subcategory="${sc}"><td class="p-2 italic">Non budgétisé</td><td class="p-2 font-bold">${sc}</td><td class="p-2" colspan="2"></td></tr>`;
-                    }
+                itemsForCategory.forEach(item => {
+                    categoryTableHtml += `<tr class="border-b border-slate-100 group" data-id="${item.id}">
+                        <td class="p-2"><input type="text" class="w-full p-1 border rounded-md budget-item-desc" value="${item.description}" placeholder="Description (optionnel)" ${isLocked ? 'disabled' : ''}></td>
+                        <td class="p-2"><select class="w-full p-1 border rounded-md bg-slate-50 budget-item-subcategory" ${isLocked ? 'disabled' : ''}>${cat.subcategories.map(sc => `<option value="${sc}" ${sc === item.subcategory ? 'selected' : ''}>${sc}</option>`).join('')}</select></td>
+                        <td class="p-2"><select class="w-full p-1 border rounded-md bg-slate-50 budget-item-repartition" ${isLocked ? 'disabled' : ''}>${getRepartitionOptionsHTML(item.repartition)}</select></td>
+                        <td class="p-2 relative">
+                            <input type="number" step="0.01" class="w-full p-1 border rounded-md text-right budget-item-amount" value="${item.amount}" ${isLocked ? 'disabled' : ''}>
+                            ${isLocked ? '' : '<button class="delete-budget-item absolute -right-2 top-1 text-red-400 hover:text-red-600 text-lg font-bold opacity-0 group-hover:opacity-100 transition-opacity">&times;</button>'}
+                        </td></tr>`;
                 });
+
+                if (!isLocked) {
+                    cat.subcategories.forEach(sc => {
+                        if (!budgetedSubcategories.has(sc)) {
+                            categoryTableHtml += `<tr class="border-b border-slate-100 add-unbudgeted-item cursor-pointer hover:bg-lime-50" data-category="${cat.name}" data-subcategory="${sc}">
+                                                    <td class="p-2 unbudgeted-text">Non budgétisé</td>
+                                                    <td class="p-2 category-name-text">${sc}</td>
+                                                    <td class="p-2 text-right" colspan="2"><span class="text-lime-700 font-bold text-lg">+</span></td>
+                                                  </tr>`;
+                        }
+                    });
+                }
+                categoryTableHtml += `</tbody><tfoot class="font-bold bg-slate-50"><tr>
+                    <td class="p-2" colspan="3">${isLocked ? '' : `<button data-category="${cat.name}" class="add-budget-item-btn text-lime-700 hover:text-lime-800 text-xs font-bold">+ Ajouter une ligne</button>`}</td>
+                    <td class="p-2 text-right">${formatCurrency(catTotalBudgeted)}</td>
+                </tr></tfoot></table></div>`;
+                allCategoriesHtmlForType += categoryTableHtml;
             }
-            categoryTableHtml += `</tbody><tfoot class="font-bold bg-slate-50"><tr>
-                <td class="p-2" colspan="3">${isLocked ? '' : `<button data-category="${cat.name}" class="add-budget-item-btn text-lime-700 hover:text-lime-800 text-xs font-bold">+ Ajouter une ligne</button>`}</td>
-                <td class="p-2 text-right">${formatCurrency(catTotalBudgeted)}</td>
-            </tr></tfoot></table></div>`;
-            allCategoriesHtmlForType += categoryTableHtml;
         });
 
         if (hasContentForType) {
@@ -453,7 +456,7 @@ const renderEditablePlanningView = (container, budgetItems, isLocked) => {
                                 <span>Total ${type}</span>
                                 <span class="text-right text-slate-900">${formatCurrency(totalTypeBudgeted)}</span>
                               </div>`;
-            container.innerHTML += `<div class="space-y-4">${headerHtml}${allCategoriesHtmlForType}${footerHtml}</div>`;
+            container.innerHTML += `<div class="planning-section-container">${headerHtml}${allCategoriesHtmlForType}${footerHtml}</div>`;
         }
     });
 };
