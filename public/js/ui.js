@@ -52,13 +52,10 @@ const getMonthIndex = (monthName) => {
 const renderAll = () => {
     const month = state.currentMonth;
     renderMonthNavigators(month);
-    renderDashboard(month);
+    renderDashboard();
     renderTransactions(month);
     renderPlanning(month);
-    renderAnnual();
     renderConfig();
-    renderSpecs();
-    renderDocs();
     updateActiveNav();
 };
 
@@ -112,25 +109,38 @@ const renderMonthNavigators = (currentMonth) => {
 };
 
 // #region Dashboard
-const renderDashboard = (month) => {
-    renderDashboardFilters();
-    const { filteredTransactions, budgetItems } = getFilteredDashboardData(month);
+const renderDashboard = () => {
+    const isAnnual = state.dashboardPeriod === 'annual';
+    document.getElementById('month-navigator-dashboard').style.visibility = isAnnual ? 'hidden' : 'visible';
+    document.getElementById('monthly-charts-container').classList.toggle('hidden', isAnnual);
+    document.getElementById('annual-charts-container').classList.toggle('hidden', !isAnnual);
+
+    renderDashboardFilters(); // Keep filters for both views
+
+    const { filteredTransactions, budgetItems } = getFilteredDashboardData();
 
     renderDashboardSummaryCards(filteredTransactions);
-    renderHierarchicalRemainingView(document.getElementById('dashboard-remaining-budget'), budgetItems, filteredTransactions);
-    renderDashboardIncomeDetails(filteredTransactions);
-    renderDashboardCharts(filteredTransactions);
-    renderPersonalBreakdownChart(filteredTransactions, month);
+    renderHierarchicalRemainingView(document.getElementById('expense-analysis-container'), budgetItems, filteredTransactions);
+
+    if (isAnnual) {
+        renderAnnualCharts(filteredTransactions);
+    } else {
+        renderDashboardIncomeDetails(filteredTransactions);
+        renderDashboardCharts(filteredTransactions);
+        renderPersonalBreakdownChart(filteredTransactions, state.currentMonth);
+    }
 };
 
-const getFilteredDashboardData = (month) => {
-    const monthTransactions = state.transactions.filter(t => getMonthYear(new Date(t.date)) === month);
-    const budgetItems = state.budgets[month] || [];
+const getFilteredDashboardData = () => {
+    const isAnnual = state.dashboardPeriod === 'annual';
+    const transactions = isAnnual ? state.transactions : state.transactions.filter(t => getMonthYear(new Date(t.date)) === state.currentMonth);
+    const budgetItems = isAnnual ? Object.values(state.budgets).flat() : state.budgets[state.currentMonth] || [];
+
     const { person, accounts } = state.dashboardFilters;
 
     const accountFiltered = accounts.length > 0
-        ? monthTransactions.filter(t => accounts.includes(t.account) || (t.payer && accounts.includes(t.payer)))
-        : monthTransactions;
+        ? transactions.filter(t => accounts.includes(t.fromAccount) || accounts.includes(t.toAccount))
+        : transactions;
 
     if (person === 'all') {
         return { filteredTransactions: accountFiltered, budgetItems };
@@ -138,8 +148,8 @@ const getFilteredDashboardData = (month) => {
 
     const personName = person === 'p1' ? state.config.people[0] : state.config.people[1];
 
-    const incomeP1 = monthTransactions.filter(t => t.payer === state.config.people[0] && state.config.categories.find(c => c.name === t.category)?.type === 'Revenus').reduce((sum, t) => sum + t.amount, 0);
-    const incomeP2 = monthTransactions.filter(t => t.payer === state.config.people[1] && state.config.categories.find(c => c.name === t.category)?.type === 'Revenus').reduce((sum, t) => sum + t.amount, 0);
+    const incomeP1 = transactions.filter(t => t.author === state.config.people[0] && state.config.categories.find(c => c.name === t.category)?.type === 'Revenus').reduce((sum, t) => sum + t.amount, 0);
+    const incomeP2 = transactions.filter(t => t.author === state.config.people[1] && state.config.categories.find(c => c.name === t.category)?.type === 'Revenus').reduce((sum, t) => sum + t.amount, 0);
     const totalIncome = incomeP1 + incomeP2;
 
     const prorataP1 = totalIncome > 0 ? incomeP1 / totalIncome : 0.5;
@@ -148,25 +158,24 @@ const getFilteredDashboardData = (month) => {
 
     const personFiltered = accountFiltered.flatMap(t => {
         const catInfo = state.config.categories.find(c => c.name === t.category);
-        if (!catInfo) return [];
+        if (!catInfo) {
+            return []
+        };
 
         if (catInfo.type === 'Revenus') {
-            return t.payer === personName ? [t] : [];
+            return t.author === personName ? [t] : [];
         }
 
         if (catInfo.type === 'Virement') {
-            const fromAccountIsPersonal = state.config.accounts.find(a => a.name === t.payer)?.repartition.includes(person === 'p1' ? 'Personne 1' : 'Personne 2');
-            const toAccountIsPersonal = state.config.accounts.find(a => a.name === t.account)?.repartition.includes(person === 'p1' ? 'Personne 1' : 'Personne 2');
+            const fromAccountIsPersonal = state.config.accounts.find(a => a.name === t.fromAccount)?.repartition.includes(person === 'p1' ? 'Personne 1' : 'Personne 2');
+            const toAccountIsPersonal = state.config.accounts.find(a => a.name === t.toAccount)?.repartition.includes(person === 'p1' ? 'Personne 1' : 'Personne 2');
             if (fromAccountIsPersonal || toAccountIsPersonal) {
                 return [t];
             }
             return [];
         }
 
-        const account = state.config.accounts.find(a => a.name === t.account);
-        if (!account) return [];
-
-        const rep = account.repartition;
+        const rep = t.repartition;
         if (rep.includes('Personne 1') && person === 'p1') return [t];
         if (rep.includes('Personne 2') && person === 'p2') return [t];
         if (rep.includes('Personnel') && !rep.includes(person === 'p1' ? 'Personne 1' : 'Personne 2')) return [];
@@ -212,30 +221,31 @@ const renderDashboardSummaryCards = (transactions) => {
 
     const getCatType = (t) => state.config.categories.find(c => c.name === t.category)?.type;
 
-    const realIncome = transactions.filter(t => getCatType(t) === 'Revenus').reduce((sum, t) => sum + t.amount, 0);
-    const realExpenses = transactions.filter(t => ['Frais Fixes', 'Dépenses Variables', 'Crédits / Dettes'].includes(getCatType(t))).reduce((sum, t) => sum + t.amount, 0);
-    const realSavings = transactions.filter(t => getCatType(t) === 'Epargne & Investissement').reduce((sum, t) => sum + t.amount, 0);
+    const totalIncome = transactions.filter(t => getCatType(t) === 'Revenus').reduce((s, t) => s + t.amount, 0);
+    const totalExpenses = transactions.filter(t => ['Frais Fixes', 'Dépenses Variables', 'Crédits / Dettes'].includes(getCatType(t))).reduce((s, t) => s + t.amount, 0);
+    const plannedSavings = transactions.filter(t => getCatType(t) === 'Epargne & Investissement').reduce((s, t) => s + t.amount, 0);
 
-    const totalOutflows = realExpenses + realSavings;
-    const remainder = realIncome - totalOutflows;
-    const totalSaved = realSavings + remainder;
+    const remainder = totalIncome - totalExpenses - plannedSavings;
+    const totalSaved = plannedSavings + remainder;
+    const savingsRate = totalIncome > 0 ? (totalSaved / totalIncome) * 100 : 0;
 
     container.innerHTML = `
         <div class="card text-center">
             <h3 class="text-lg font-semibold text-slate-500">Revenus</h3>
-            <p class="text-2xl font-bold" style="color: ${COLORS.REVENUS};">${formatCurrency(realIncome)}</p>
+            <p class="text-2xl font-bold" style="color: ${COLORS.REVENUS};">${formatCurrency(totalIncome)}</p>
         </div>
         <div class="card text-center">
             <h3 class="text-lg font-semibold text-slate-500">Dépenses</h3>
-            <p class="text-2xl font-bold" style="color: ${COLORS.DEFAULT_EXPENSE};">${formatCurrency(realExpenses)}</p>
+            <p class="text-2xl font-bold" style="color: ${COLORS.DEFAULT_EXPENSE};">${formatCurrency(totalExpenses)}</p>
         </div>
         <div class="card text-center">
             <h3 class="text-lg font-semibold text-slate-500">Épargne Totale</h3>
             <p class="text-2xl font-bold" style="color: ${COLORS.EPARGNE};">${formatCurrency(totalSaved)}</p>
+            ${state.dashboardPeriod === 'annual' ? `<p class="text-xs text-slate-400 mt-1">${formatCurrency(plannedSavings)} placés + ${formatCurrency(remainder)} restants</p>` : ''}
         </div>
-         <div class="card text-center">
+        <div class="card text-center">
             <h3 class="text-lg font-semibold text-slate-500">Taux d'épargne</h3>
-            <p class="text-2xl font-bold" style="color: ${COLORS.CREDITS};">${realIncome > 0 ? ((totalSaved / realIncome) * 100).toFixed(1) : 0}%</p>
+            <p class="text-2xl font-bold" style="color: ${COLORS.CREDITS};">${savingsRate.toFixed(1)}%</p>
         </div>
     `;
 };
@@ -250,19 +260,19 @@ const renderDashboardIncomeDetails = (transactions) => {
         return;
     }
 
-    let incomeByPayer = {};
+    let incomeByAuthor = {};
     incomeTransactions.forEach(t => {
-        if (!incomeByPayer[t.payer]) {
-            incomeByPayer[t.payer] = 0;
+        if (!incomeByAuthor[t.author]) {
+            incomeByAuthor[t.author] = 0;
         }
-        incomeByPayer[t.payer] += t.amount;
+        incomeByAuthor[t.author] += t.amount;
     });
 
     container.innerHTML = `
         <div class="space-y-2">
-            ${Object.entries(incomeByPayer).map(([payer, amount]) => `
+            ${Object.entries(incomeByAuthor).map(([author, amount]) => `
                 <div class="flex justify-between items-center text-lg">
-                    <span class="font-semibold">${payer}</span>
+                    <span class="font-semibold">${author}</span>
                     <span class="font-bold" style="color: ${COLORS.REVENUS};">${formatCurrency(amount)}</span>
                 </div>
             `).join('')}
@@ -271,145 +281,11 @@ const renderDashboardIncomeDetails = (transactions) => {
 };
 
 const renderPersonalBreakdownChart = (transactions, month) => {
-    const chartCanvas = document.getElementById('personal-breakdown-chart');
-    if (!chartCanvas) return;
-
-    const p1Name = state.config.people[0];
-    const p2Name = state.config.people[1];
-
-    const monthTransactions = state.transactions.filter(t => getMonthYear(new Date(t.date)) === month);
-    const incomeP1_month = monthTransactions.filter(t => t.payer === p1Name && state.config.categories.find(c => c.name === t.category)?.type === 'Revenus').reduce((sum, t) => sum + t.amount, 0);
-    const incomeP2_month = monthTransactions.filter(t => t.payer === p2Name && state.config.categories.find(c => c.name === t.category)?.type === 'Revenus').reduce((sum, t) => sum + t.amount, 0);
-    const totalIncome_month = incomeP1_month + incomeP2_month;
-
-    const prorataP1 = totalIncome_month > 0 ? incomeP1_month / totalIncome_month : 0.5;
-    const prorataP2 = totalIncome_month > 0 ? incomeP2_month / totalIncome_month : 0.5;
-
-    const incomeP1_filtered = transactions.filter(t => t.payer === p1Name && state.config.categories.find(c => c.name === t.category)?.type === 'Revenus').reduce((sum, t) => sum + t.amount, 0);
-    const incomeP2_filtered = transactions.filter(t => t.payer === p2Name && state.config.categories.find(c => c.name === t.category)?.type === 'Revenus').reduce((sum, t) => sum + t.amount, 0);
-
-    const getRep = (trans) => {
-        const account = state.config.accounts.find(a => a.name === trans.account);
-        if (!account) return 'EGAL';
-        return account.repartition;
-    };
-
-    const getCatType = (trans) => state.config.categories.find(c => c.name === trans.category)?.type;
-
-    const expensesProrata = transactions.filter(t => getRep(t) === 'PRORATA' && !['Revenus', 'Virement'].includes(getCatType(t))).reduce((sum, t) => sum + t.amount, 0);
-    const expensesEgal = transactions.filter(t => getRep(t) === 'EGAL' && !['Revenus', 'Virement'].includes(getCatType(t))).reduce((sum, t) => sum + t.amount, 0);
-    const expensesIndivP1 = transactions.filter(t => getRep(t) === `Personnel (Personne 1)` && !['Revenus', 'Virement'].includes(getCatType(t))).reduce((sum, t) => sum + t.amount, 0);
-    const expensesIndivP2 = transactions.filter(t => getRep(t) === `Personnel (Personne 2)` && !['Revenus', 'Virement'].includes(getCatType(t))).reduce((sum, t) => sum + t.amount, 0);
-
-    const shareP1 = roundToCent((expensesEgal / 2) + (expensesProrata * prorataP1) + expensesIndivP1);
-    const shareP2 = roundToCent((expensesEgal / 2) + (expensesProrata * prorataP2) + expensesIndivP2);
-
-    const savingsP1 = roundToCent(incomeP1_filtered - shareP1);
-    const savingsP2 = roundToCent(incomeP2_filtered - shareP2);
-
-    const labels = [];
-    const datasets = [
-        { label: 'Part des dépenses communes', data: [], backgroundColor: COLORS.CREDITS },
-        { label: 'Dépenses personnelles', data: [], backgroundColor: COLORS.FRAIS_FIXES },
-        { label: 'Épargne', data: [], backgroundColor: COLORS.EPARGNE },
-    ];
-
-    if (state.dashboardFilters.person === 'all' || state.dashboardFilters.person === 'p1') {
-        labels.push(p1Name);
-        datasets[0].data.push(roundToCent(shareP1 - expensesIndivP1));
-        datasets[1].data.push(expensesIndivP1);
-        datasets[2].data.push(savingsP1);
-    }
-    if (state.dashboardFilters.person === 'all' || state.dashboardFilters.person === 'p2') {
-        labels.push(p2Name);
-        datasets[0].data.push(roundToCent(shareP2 - expensesIndivP2));
-        datasets[1].data.push(expensesIndivP2);
-        datasets[2].data.push(savingsP2);
-    }
-
-    const ctx = chartCanvas.getContext('2d');
-    if (charts.personalBreakdown) charts.personalBreakdown.destroy();
-    charts.personalBreakdown = new Chart(ctx, {
-        type: 'bar',
-        data: {
-            labels: labels,
-            datasets: datasets
-        },
-        options: {
-            indexAxis: 'y', responsive: true, maintainAspectRatio: false,
-            scales: { x: { stacked: true, beginAtZero: true }, y: { stacked: true } },
-            plugins: { tooltip: { callbacks: { label: (context) => `${context.dataset.label}: ${formatCurrency(context.raw)}` } } }
-        }
-    });
+    // This function is intentionally left empty as per user request.
 };
 
 const renderDashboardCharts = (transactions) => {
-    // Chart 1: By Type
-    const typeChartCanvas = document.getElementById('dashboard-type-chart');
-    if (!typeChartCanvas) return;
-
-    const outflowTypes = state.config.types.filter(t => !['Revenus', 'Virement'].includes(t));
-    const dataByType = outflowTypes.map(type =>
-        transactions.filter(t => state.config.categories.find(c => c.name === t.category)?.type === type)
-                    .reduce((sum, t) => sum + t.amount, 0)
-    );
-
-    const totalOutflows = dataByType.reduce((a, b) => a + b, 0);
-    const typeLabels = [], typeData = [], typeColors = [];
-    dataByType.forEach((d, i) => { if (d > 0) {
-        const typeName = outflowTypes[i];
-        typeLabels.push(typeName);
-        typeData.push(d);
-        typeColors.push(getTypeColor(typeName));
-    }});
-
-    if (charts.dashboardType) charts.dashboardType.destroy();
-    charts.dashboardType = new Chart(typeChartCanvas.getContext('2d'), {
-        type: 'doughnut',
-        data: {
-            labels: typeLabels,
-            datasets: [{ data: typeData, backgroundColor: typeColors }]
-        },
-        options: {
-            responsive: true, maintainAspectRatio: false,
-            plugins: {
-                legend: { position: 'bottom' },
-                tooltip: { callbacks: { label: (c) => `${c.label}: ${formatCurrency(c.raw)}` } },
-                datalabels: {
-                    formatter: (value, ctx) => {
-                        const percentage = totalOutflows > 0 ? (value / totalOutflows * 100).toFixed(0) : 0;
-                        return percentage > 5 ? `${percentage}%` : '';
-                    },
-                    color: '#fff',
-                }
-            }
-        }
-    });
-
-    // Chart 2: By Category
-    const categoryChartCanvas = document.getElementById('dashboard-category-chart');
-    if (!categoryChartCanvas) return;
-
-    const expenseCategories = state.config.categories.filter(c => !['Revenus', 'Virement'].includes(c.type));
-    const dataByCategory = expenseCategories.map(cat =>
-        transactions.filter(t => t.category === cat.name).reduce((sum, t) => sum + t.amount, 0)
-    );
-
-    const catLabels = [], catData = [];
-    dataByCategory.forEach((d, i) => { if (d > 0) { catLabels.push(expenseCategories[i].name); catData.push(d); } });
-
-    if (charts.dashboardCategory) charts.dashboardCategory.destroy();
-    charts.dashboardCategory = new Chart(categoryChartCanvas.getContext('2d'), {
-        type: 'bar',
-        data: {
-            labels: catLabels,
-            datasets: [{ label: 'Montant', data: catData, backgroundColor: COLORS.REVENUS }]
-        },
-        options: {
-            indexAxis: 'y', responsive: true, maintainAspectRatio: false,
-            plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.label}: ${formatCurrency(c.raw)}` } } }
-        }
-    });
+    // This function is intentionally left empty as per user request.
 };
 // #endregion
 
@@ -427,19 +303,13 @@ const renderTransactions = (month) => {
             const type = catInfo ? catInfo.type : '';
 
             let amountColor = 'text-slate-700';
-            let creditor = `<span class="text-slate-400">Externe</span>`;
-            let debtor = `<span class="text-slate-400">Externe</span>`;
 
             if (type === 'Revenus') {
                 amountColor = `text-[${COLORS.REVENUS}]`;
-                debtor = t.account;
             } else if (type === 'Virement') {
                 amountColor = `text-[${COLORS.VIREMENT}]`;
-                creditor = t.payer;
-                debtor = t.account;
             } else { // Expense
                 amountColor = `text-[${getTypeColor(type)}]`;
-                creditor = t.account;
             }
 
             row.className = 'border-b border-slate-100 hover:bg-slate-50 transaction-row';
@@ -447,9 +317,10 @@ const renderTransactions = (month) => {
             row.innerHTML = `
                 <td class="p-2">${new Date(t.date).toLocaleDateString('fr-FR')}</td>
                 <td class="p-2">${t.description} <span class="text-slate-400 text-xs">(${t.subcategory})</span></td>
-                <td class="p-2">${creditor}</td>
-                <td class="p-2">${debtor}</td>
+                <td class="p-2">${t.fromAccount}</td>
+                <td class="p-2">${t.toAccount}</td>
                 <td class="p-2 text-right font-semibold ${amountColor}">${formatCurrency(t.amount)}</td>
+                <td class="p-2 text-slate-400">${t.author}</td>
             `;
             tbody.appendChild(row);
         });
@@ -462,30 +333,34 @@ const renderPlanning = (month) => {
     if (!container) return;
 
     const budgetItems = state.budgets[month] || [];
-    const monthTransactions = state.transactions.filter(t => getMonthYear(new Date(t.date)) === month);
     const isLocked = state.planningLocked[month] ?? true; // Default to locked
 
-    if (isLocked) {
-        container.innerHTML = `<h3 class="text-xl font-bold mb-4">Suivi du Budget</h3>`;
-        const analysisContainer = document.createElement('div');
-        analysisContainer.className = 'space-y-2';
-        container.appendChild(analysisContainer);
-        renderHierarchicalRemainingView(analysisContainer, budgetItems, monthTransactions);
-    } else {
-        renderEditablePlanningView(container, budgetItems);
+    const hasBudgetItems = budgetItems.length > 0;
+
+    const lockBtnContainer = document.getElementById('planning-lock-btn-container');
+    if (lockBtnContainer) {
+        if (hasBudgetItems) {
+            lockBtnContainer.classList.remove('hidden');
+        } else {
+            lockBtnContainer.classList.add('hidden');
+        }
     }
+
+    renderEditablePlanningView(container, budgetItems, isLocked);
 
     const lockBtn = document.getElementById('planning-lock-btn');
     const lockIcon = document.getElementById('planning-lock-icon');
     const lockText = document.getElementById('planning-lock-text');
-    if (isLocked) {
-        lockIcon.textContent = '🔓';
-        lockText.textContent = 'Déverrouiller';
-        lockBtn.classList.add('bg-amber-100');
-    } else {
-        lockIcon.textContent = '🔒';
-        lockText.textContent = 'Verrouiller';
-        lockBtn.classList.remove('bg-amber-100');
+    if (lockBtn && lockIcon && lockText) {
+        if (isLocked) {
+            lockIcon.textContent = '🔓';
+            lockText.textContent = 'Déverrouiller';
+            lockBtn.classList.add('bg-amber-100');
+        } else {
+            lockIcon.textContent = '🔒';
+            lockText.textContent = 'Verrouiller';
+            lockBtn.classList.remove('bg-amber-100');
+        }
     }
 
     updateBudgetRemaining(month);
@@ -493,10 +368,39 @@ const renderPlanning = (month) => {
     renderPlanningSummaryDashboard(month);
 };
 
-const renderEditablePlanningView = (container, budgetItems) => {
+const renderEditablePlanningView = (container, budgetItems, isLocked) => {
     container.innerHTML = '';
+    const month = state.currentMonth;
+
+    if (budgetItems.length === 0 && isLocked) {
+        container.innerHTML = `
+            <div class="text-center p-8">
+                <p class="mb-4">Aucun budget défini pour ce mois.</p>
+                <button id="create-empty-budget-btn" class="bg-lime-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-lime-800 transition-colors">
+                    Commencer la planification
+                </button>
+            </div>
+        `;
+        return;
+    }
+
+    if (budgetItems.length === 0 && !isLocked) {
+         container.innerHTML = `
+            <div class="text-center p-8">
+                <p class="mb-4">Aucun budget défini pour ce mois.</p>
+                <button id="create-empty-budget-btn" class="bg-lime-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-lime-800 transition-colors">
+                    Commencer la planification
+                </button>
+                <button id="prefill-budget-btn" class="bg-sky-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-sky-700 transition-colors ml-4">
+                    Copier le mois précédent
+                </button>
+            </div>
+        `;
+        return;
+    }
+
     state.config.types.filter(type => type !== 'Virement').forEach(type => {
-        const typeColorClass = type === 'Revenus' ? `text-[${COLORS.REVENUS}]` : `text-[${getTypeColor(type)}]`;
+        const typeColorClass = `text-lime-700`; // Apply lime color to type titles
 
         let allCategoriesHtmlForType = '';
         let totalTypeBudgeted = 0;
@@ -511,7 +415,7 @@ const renderEditablePlanningView = (container, budgetItems) => {
             totalTypeBudgeted += catTotalBudgeted;
 
             categoryTableHtml += `<div class="mb-4">
-                <h4 class="font-semibold text-slate-600 mb-1">${cat.name}</h4>
+                <h4 class="font-semibold text-lime-700 mb-1">${cat.name}</h4>
                 <table class="w-full text-sm">
                     <thead><tr class="text-left text-slate-500">
                         <th class="p-2 font-medium w-2/5">Description</th><th class="p-2 font-medium">Sous-catégorie</th>
@@ -520,22 +424,24 @@ const renderEditablePlanningView = (container, budgetItems) => {
 
             itemsForCategory.forEach(item => {
                 categoryTableHtml += `<tr class="border-b border-slate-100 group" data-id="${item.id}">
-                    <td class="p-2"><input type="text" class="w-full p-1 border rounded-md budget-item-desc" value="${item.description}" placeholder="Description (optionnel)"></td>
-                    <td class="p-2"><select class="w-full p-1 border rounded-md bg-slate-50 budget-item-subcategory">${cat.subcategories.map(sc => `<option value="${sc}" ${sc === item.subcategory ? 'selected' : ''}>${sc}</option>`).join('')}</select></td>
-                    <td class="p-2"><select class="w-full p-1 border rounded-md bg-slate-50 budget-item-repartition">${getRepartitionOptionsHTML(item.repartition)}</select></td>
+                    <td class="p-2"><input type="text" class="w-full p-1 border rounded-md budget-item-desc" value="${item.description}" placeholder="Description (optionnel)" ${isLocked ? 'disabled' : ''}></td>
+                    <td class="p-2"><select class="w-full p-1 border rounded-md bg-slate-50 budget-item-subcategory" ${isLocked ? 'disabled' : ''}>${cat.subcategories.map(sc => `<option value="${sc}" ${sc === item.subcategory ? 'selected' : ''}>${sc}</option>`).join('')}</select></td>
+                    <td class="p-2"><select class="w-full p-1 border rounded-md bg-slate-50 budget-item-repartition" ${isLocked ? 'disabled' : ''}>${getRepartitionOptionsHTML(item.repartition)}</select></td>
                     <td class="p-2 relative">
-                        <input type="number" step="0.01" class="w-full p-1 border rounded-md text-right budget-item-amount" value="${item.amount}">
-                        <button class="delete-budget-item absolute -right-2 top-1 text-red-400 hover:text-red-600 text-lg font-bold opacity-0 group-hover:opacity-100 transition-opacity">&times;</button>
+                        <input type="number" step="0.01" class="w-full p-1 border rounded-md text-right budget-item-amount" value="${item.amount}" ${isLocked ? 'disabled' : ''}>
+                        ${isLocked ? '' : '<button class="delete-budget-item absolute -right-2 top-1 text-red-400 hover:text-red-600 text-lg font-bold opacity-0 group-hover:opacity-100 transition-opacity">&times;</button>'}
                     </td></tr>`;
             });
 
-            cat.subcategories.forEach(sc => {
-                if (!budgetedSubcategories.has(sc)) {
-                    categoryTableHtml += `<tr class="border-b border-slate-100 text-slate-400"><td class="p-2 italic">Non budgétisé</td><td class="p-2">${sc}</td><td class="p-2" colspan="2"></td></tr>`;
-                }
-            });
+            if (!isLocked) {
+                cat.subcategories.forEach(sc => {
+                    if (!budgetedSubcategories.has(sc)) {
+                        categoryTableHtml += `<tr class="border-b border-slate-100 add-unbudgeted-item text-lime-700 cursor-pointer" data-category="${cat.name}" data-subcategory="${sc}"><td class="p-2 italic">Non budgétisé</td><td class="p-2 font-bold">${sc}</td><td class="p-2" colspan="2"></td></tr>`;
+                    }
+                });
+            }
             categoryTableHtml += `</tbody><tfoot class="font-bold bg-slate-50"><tr>
-                <td class="p-2" colspan="3"><button data-category="${cat.name}" class="add-budget-item-btn text-lime-700 hover:text-lime-800 text-xs font-bold">+ Ajouter une ligne</button></td>
+                <td class="p-2" colspan="3">${isLocked ? '' : `<button data-category="${cat.name}" class="add-budget-item-btn text-lime-700 hover:text-lime-800 text-xs font-bold">+ Ajouter une ligne</button>`}</td>
                 <td class="p-2 text-right">${formatCurrency(catTotalBudgeted)}</td>
             </tr></tfoot></table></div>`;
             allCategoriesHtmlForType += categoryTableHtml;
@@ -550,16 +456,6 @@ const renderEditablePlanningView = (container, budgetItems) => {
             container.innerHTML += `<div class="space-y-4">${headerHtml}${allCategoriesHtmlForType}${footerHtml}</div>`;
         }
     });
-    if (budgetItems.length === 0) {
-         container.innerHTML = `
-            <div class="text-center p-8">
-                <p class="mb-4">Aucun budget défini pour ce mois.</p>
-                <button id="prefill-budget-btn" class="bg-lime-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-lime-800 transition-colors">
-                    Commencer la planification
-                </button>
-            </div>
-        `;
-    }
 };
 
 const getRepartitionLabel = (repString) => {
@@ -767,114 +663,7 @@ const renderPlanningSummaryDashboard = (month) => {
 };
 // #endregion
 
-// #region Annual
-const renderAnnual = () => {
-    const allTransactions = state.transactions;
-    const allBudgetItems = Object.values(state.budgets).flat();
-
-    renderAnnualSummaryCards(allTransactions);
-    renderAnnualCharts(allTransactions);
-    renderAnnualTransfersTable(allTransactions);
-    renderHierarchicalRemainingView(document.getElementById('annual-expense-analysis'), allBudgetItems, allTransactions);
-    renderAnnualRebalancing(allTransactions);
-};
-
-const renderAnnualSummaryCards = (transactions) => {
-    const container = document.getElementById('annual-summary-cards');
-    if (!container) return;
-
-    const getCatType = (t) => state.config.categories.find(c => c.name === t.category)?.type;
-
-    const totalIncome = transactions.filter(t => getCatType(t) === 'Revenus').reduce((s, t) => s + t.amount, 0);
-    const totalExpenses = transactions.filter(t => ['Frais Fixes', 'Dépenses Variables', 'Crédits / Dettes'].includes(getCatType(t))).reduce((s, t) => s + t.amount, 0);
-    const plannedSavings = transactions.filter(t => getCatType(t) === 'Epargne & Investissement').reduce((s, t) => s + t.amount, 0);
-
-    const remainder = totalIncome - totalExpenses - plannedSavings;
-    const totalSaved = plannedSavings + remainder;
-    const savingsRate = totalIncome > 0 ? (totalSaved / totalIncome) * 100 : 0;
-
-    container.innerHTML = `
-        <div class="card text-center">
-            <h3 class="text-lg font-semibold text-slate-500">Revenus Annuels</h3>
-            <p class="text-2xl font-bold" style="color: ${COLORS.REVENUS};">${formatCurrency(totalIncome)}</p>
-        </div>
-        <div class="card text-center">
-            <h3 class="text-lg font-semibold text-slate-500">Dépenses Annuelles</h3>
-            <p class="text-2xl font-bold" style="color: ${COLORS.DEFAULT_EXPENSE};">${formatCurrency(totalExpenses)}</p>
-        </div>
-        <div class="card text-center">
-            <h3 class="text-lg font-semibold text-slate-500">Épargne Annuelle</h3>
-            <p class="text-2xl font-bold" style="color: ${COLORS.EPARGNE};">${formatCurrency(totalSaved)}</p>
-            <p class="text-xs text-slate-400 mt-1">
-                ${formatCurrency(plannedSavings)} placés + ${formatCurrency(remainder)} restants
-            </p>
-        </div>
-        <div class="card text-center">
-            <h3 class="text-lg font-semibold text-slate-500">Taux d'épargne</h3>
-            <p class="text-2xl font-bold" style="color: ${COLORS.CREDITS};">${savingsRate.toFixed(1)}%</p>
-        </div>
-    `;
-};
-
-const renderAnnualCharts = (transactions) => {
-    const months = [...new Set(transactions.map(t => getMonthYear(new Date(t.date))))].sort((a, b) => new Date(a.split(' ')[1], getMonthIndex(a.split(' ')[0])) - new Date(b.split(' ')[1], getMonthIndex(b.split(' ')[0])));
-    const getCatType = (t) => state.config.categories.find(c => c.name === t.category)?.type;
-
-    // --- Grouped Bar Chart ---
-    const fluxCanvas = document.getElementById('annual-income-expenses-chart');
-    if (fluxCanvas) {
-        const incomeData = months.map(m => transactions.filter(t => getMonthYear(new Date(t.date)) === m && getCatType(t) === 'Revenus').reduce((s, t) => s + t.amount, 0));
-        const outflowData = months.map(m => transactions.filter(t => getMonthYear(new Date(t.date)) === m && ['Frais Fixes', 'Dépenses Variables', 'Crédits / Dettes', 'Epargne & Investissement'].includes(getCatType(t))).reduce((s, t) => s + t.amount, 0));
-
-        const datasets = [
-            { label: 'Revenus', data: incomeData, backgroundColor: COLORS.REVENUS },
-            { label: 'Sorties', data: outflowData, backgroundColor: COLORS.DEFAULT_EXPENSE },
-        ];
-
-        if (charts.annualIncomeExpenses) charts.annualIncomeExpenses.destroy();
-        charts.annualIncomeExpenses = new Chart(fluxCanvas.getContext('2d'), {
-            type: 'bar',
-            data: { labels: months, datasets: datasets },
-            options: {
-                responsive: true, maintainAspectRatio: false,
-                scales: { y: { beginAtZero: true }, x: {} },
-                plugins: { tooltip: { mode: 'index' } }
-            }
-        });
-    }
-
-    // --- Pie Chart ---
-    const pieCanvas = document.getElementById('annual-expense-type-chart');
-    if (pieCanvas) {
-        const expenseTypesForPie = ['Frais Fixes', 'Dépenses Variables', 'Crédits / Dettes', 'Epargne & Investissement'];
-        const labels = [], data = [], colors = [];
-
-        expenseTypesForPie.forEach(type => {
-            const total = transactions.filter(t => getCatType(t) === type).reduce((s, t) => s + t.amount, 0);
-            if (total > 0) {
-                labels.push(type);
-                data.push(total);
-                colors.push(getTypeColor(type));
-            }
-        });
-
-        if (charts.annualExpenseType) charts.annualExpenseType.destroy();
-        charts.annualExpenseType = new Chart(pieCanvas.getContext('2d'), {
-            type: 'pie',
-            data: {
-                labels: labels,
-                datasets: [{ data: data, backgroundColor: colors }]
-            },
-            options: {
-                responsive: true, maintainAspectRatio: false,
-                plugins: {
-                    legend: { position: 'bottom' },
-                    tooltip: { callbacks: { label: (c) => `${c.label}: ${formatCurrency(c.raw)}` } }
-                }
-            }
-        });
-    }
-};
+const renderAnnualCharts = (transactions) => {};
 
 const renderAnnualTransfersTable = (transactions) => {
     const transfersTbody = document.getElementById('transfers-table-body');
@@ -890,8 +679,8 @@ const renderAnnualTransfersTable = (transactions) => {
             row.innerHTML = `
                 <td class="p-2">${new Date(t.date).toLocaleDateString('fr-FR')}</td>
                 <td class="p-2">${t.description} <span class="text-slate-400 text-xs">(${t.subcategory})</span></td>
-                <td class="p-2">${t.payer}</td>
-                <td class="p-2">${t.account}</td>
+                <td class="p-2">${t.fromAccount}</td>
+                <td class="p-2">${t.toAccount}</td>
                 <td class="p-2 text-right font-semibold" style="color: ${COLORS.VIREMENT};">${formatCurrency(t.amount)}</td>
             `;
             transfersTbody.appendChild(row);
@@ -903,17 +692,8 @@ const calculateActualAccountBalances = (transactions) => {
     state.config.accounts.forEach(acc => { balances[acc.name] = 0; });
 
     transactions.forEach(t => {
-        const catInfo = state.config.categories.find(c => c.name === t.category);
-        if (!catInfo) return;
-
-        if (catInfo.type === 'Revenus') {
-            if (balances[t.account] !== undefined) balances[t.account] += t.amount;
-        } else if (catInfo.type === 'Virement') {
-            if (balances[t.payer] !== undefined) balances[t.payer] -= t.amount;
-            if (balances[t.account] !== undefined) balances[t.account] += t.amount;
-        } else { // Expense
-            if (balances[t.account] !== undefined) balances[t.account] -= t.amount;
-        }
+        if (balances[t.fromAccount] !== undefined) balances[t.fromAccount] -= t.amount;
+        if (balances[t.toAccount] !== undefined) balances[t.toAccount] += t.amount;
     });
     return balances;
 };
@@ -928,8 +708,8 @@ const renderAnnualRebalancing = (transactions) => {
 
     let totalRealIncome = { p1: 0, p2: 0 };
     transactions.filter(t => state.config.categories.find(c => c.name === t.category)?.type === 'Revenus').forEach(t => {
-        if (t.payer === p1Name) totalRealIncome.p1 += t.amount;
-        if (t.payer === p2Name) totalRealIncome.p2 += t.amount;
+        if (t.author === p1Name) totalRealIncome.p1 += t.amount;
+        if (t.author === p2Name) totalRealIncome.p2 += t.amount;
     });
 
     const totalIncomeOverall = totalRealIncome.p1 + totalRealIncome.p2;
@@ -938,8 +718,7 @@ const renderAnnualRebalancing = (transactions) => {
 
     let totalRealShare = { p1: 0, p2: 0 };
     transactions.filter(t => !['Revenus', 'Virement'].includes(state.config.categories.find(c => c.name === t.category)?.type)).forEach(t => {
-        const account = state.config.accounts.find(a => a.name === t.account);
-        const rep = account ? account.repartition : 'EGAL';
+        const rep = t.repartition;
 
         if (rep === `Personnel (Personne 1)`) totalRealShare.p1 += t.amount;
         else if (rep === `Personnel (Personne 2)`) totalRealShare.p2 += t.amount;
@@ -1176,97 +955,49 @@ const renderConfig = () => {
     }
 };
 
-const renderSpecs = () => {
-    const container = document.getElementById('specs-view');
-    if (!container) return;
-    container.innerHTML = `
-        <article>
-            <h3><strong>📋 CONTRAT DE SPÉCIFICATIONS FONCTIONNELLES</strong></h3>
-            <p><strong>Version:</strong> 4.0 | <strong>Date:</strong> ${new Date().toLocaleDateString('fr-FR')}</p>
-            <p>Le présent document constitue le Cahier des Charges pour le développement et la maintenance de l'application "Tableau de Bord Budgétaire".</p>
-
-            <h4><strong>Article 1 : Spécifications Fonctionnelles Clés</strong></h4>
-            <ol>
-                <li><strong>Planification par Défaut :</strong> La vue de planification (<code>planning-view</code>) doit être en mode "verrouillé" par défaut pour tout nouveau mois consulté. L'utilisateur doit activement cliquer sur "Déverrouiller" pour passer en mode édition.</li>
-                <li><strong>Vue Unifiée du "Restant" :</strong> Les modules suivants doivent utiliser un composant d'affichage identique, hiérarchique et dépliable, centré sur la valeur "Restant" (Budget - Réel) :
-                    <ul>
-                        <li>Tableau de Bord : <code>#dashboard-remaining-budget</code></li>
-                        <li>Planification (mode verrouillé) : <code>#planning-container</code></li>
-                        <li>Bilan Annuel : <code>#annual-expense-analysis</code></li>
-                    </ul>
-                </li>
-            </ol>
-
-            <h4><strong>Article 2 : Règles de Visualisation des Données</strong></h4>
-            <ol>
-                <li><strong>Graphique Annuel des Flux :</strong> Le graphique <code>#annual-income-expenses-chart</code> doit être de type "barres groupées", affichant pour chaque mois une barre "Revenus" et une barre "Sorties" (dépenses + épargne). Il ne doit plus être un graphique de type "stacked" ou avec une ligne.</li>
-                <li><strong>Palette de Couleurs Sémantique :</strong> La palette de couleurs définie doit être appliquée de manière cohérente sur tous les graphiques, notamment les diagrammes circulaires et les barres de flux.
-                    <ul>
-                        <li><strong>Revenus :</strong> Vert (<code>#16a34a</code>).</li>
-                        <li><strong>Épargne & Investissement :</strong> Bleu (<code>#2563eb</code>).</li>
-                        <li><strong>Frais Fixes :</strong> Rouge (<code>#dc2626</code>).</li>
-                        <li><strong>Dépenses Variables :</strong> Orange (<code>#f97316</code>).</li>
-                        <li><strong>Crédits / Dettes :</strong> Jaune/Ambre (<code>#f59e0b</code>).</li>
-                    </ul>
-                </li>
-            </ol>
-        </article>
-    `;
-};
-
-const renderDocs = () => {
-    const container = document.getElementById('docs-view');
-    if (!container) return;
-    container.innerHTML = `
-        <article>
-            <h3><strong>📖 Guide d'Utilisation de votre Tableau de Bord Budgétaire</strong></h3>
-            <p>Bienvenue ! Cet outil est conçu pour vous aider à maîtriser vos finances grâce à la méthode du <strong>budget base zéro</strong>.</p>
-
-            <h4><strong>🚀 Le Cycle Mensuel en 5 Étapes</strong></h4>
-            <ol>
-                <li><strong>Étape 1 : Configurez (Une seule fois)</strong>
-                    <p>Allez dans <strong>⚙️ Configuration</strong> pour définir vos noms, comptes, et catégories de dépenses.</p>
-                </li>
-                <li><strong>Étape 2 : Planifiez votre Mois</strong>
-                    <p>Dans <strong>🗓️ Planification</strong>, cliquez sur "Déverrouiller" pour passer en mode édition. Allouez chaque euro de vos revenus prévus jusqu'à ce que le "Reste à allouer" soit à <strong>0,00 €</strong>. N'oubliez pas de "Verrouiller" à nouveau pour sauvegarder et passer en mode suivi.</p>
-                </li>
-                <li><strong>Étape 3 : Renseignez vos Opérations</strong>
-                     <p>Au fil du mois, enregistrez chaque dépense et revenu dans <strong>✍️ Transactions</strong> et chaque virement entre vos comptes dans <strong>📈 Bilan Annuel</strong>.</p>
-                </li>
-                <li><strong>Étape 4 : Suivez et Analysez</strong>
-                    <p>Le <strong>📊 Tableau de Bord</strong> et la vue <strong>🗓️ Planification</strong> (en mode verrouillé) sont maintenant vos meilleurs alliés. Ils vous montrent en temps réel ce qu'il vous reste à dépenser pour chaque poste, avec un code couleur simple : vert si vous êtes dans le budget, rouge si vous avez dépassé.</p>
-                </li>
-                <li><strong>Étape 5 : Rééquilibrez les Comptes</strong>
-                    <p>En fin de période, le module <strong>"Rééquilibrage"</strong> dans le bilan annuel vous indique les virements à effectuer pour que l'épargne de chacun se retrouve sur son compte personnel.</p>
-                </li>
-            </ol>
-        </article>
-    `;
-};
-// #endregion
 
 // #region Modals & Forms
 const populateFormDropdowns = (formIdPrefix) => {
     const categorySelect = document.getElementById(`${formIdPrefix}-category`);
     const subcategorySelect = document.getElementById(`${formIdPrefix}-subcategory`);
-    const payerSelect = document.getElementById(`${formIdPrefix}-payer`);
-    const accountSelect = document.getElementById(`${formIdPrefix}-account`);
-    if (!categorySelect || !subcategorySelect || !payerSelect || !accountSelect) return;
+    const fromAccountSelect = document.getElementById(`${formIdPrefix}-from-account`);
+    const toAccountSelect = document.getElementById(`${formIdPrefix}-to-account`);
+    const authorSelect = document.getElementById(`${formIdPrefix}-author`);
+    const repartitionSelect = document.getElementById(`${formIdPrefix}-repartition`);
+
+    if (!categorySelect || !subcategorySelect || !fromAccountSelect || !toAccountSelect || !authorSelect || !repartitionSelect) return;
 
     const currentCategory = categorySelect.value;
     const availableCategories = state.config.categories.filter(c => c.type !== 'Virement');
     categorySelect.innerHTML = availableCategories.map(c => `<option value="${c.name}" ${c.name === currentCategory ? 'selected' : ''}>${c.name}</option>`).join('');
 
-    payerSelect.innerHTML = state.config.people.map(p => `<option value="${p}">${p}</option>`).join('');
-    accountSelect.innerHTML = state.config.accounts.map(a => `<option value="${a.name}">${a.name}</option>`).join('');
+    const accountOptions = state.config.accounts.map(a => `<option value="${a.name}">${a.name}</option>`).join('');
+    fromAccountSelect.innerHTML = accountOptions;
+    toAccountSelect.innerHTML = accountOptions;
 
-    const updateSubcategories = () => {
+    authorSelect.innerHTML = state.config.people.map(p => `<option value="${p}">${p}</option>`).join('');
+    repartitionSelect.innerHTML = getRepartitionOptionsHTML();
+
+    const updateSubcategoriesAndFields = () => {
         const selectedCategoryName = categorySelect.value;
         const category = state.config.categories.find(c => c.name === selectedCategoryName);
         subcategorySelect.innerHTML = category ? category.subcategories.map(sc => `<option value="${sc}">${sc}</option>`).join('') : '';
+
+        if (category) {
+            if (category.type === 'Revenus') {
+                fromAccountSelect.disabled = true;
+                fromAccountSelect.value = 'Externe';
+                toAccountSelect.disabled = false;
+            } else {
+                fromAccountSelect.disabled = false;
+                toAccountSelect.disabled = true;
+                toAccountSelect.value = 'Externe';
+            }
+        }
     };
-    categorySelect.addEventListener('change', updateSubcategories);
-    updateSubcategories();
+
+    categorySelect.addEventListener('change', updateSubcategoriesAndFields);
+    updateSubcategoriesAndFields();
 };
 
 const openEditTransactionModal = (transactionId) => {
@@ -1285,8 +1016,10 @@ const openEditTransactionModal = (transactionId) => {
     document.getElementById('edit-trans-category').value = transaction.category;
     document.getElementById('edit-trans-category').dispatchEvent(new Event('change'));
     document.getElementById('edit-trans-subcategory').value = transaction.subcategory;
-    document.getElementById('edit-trans-payer').value = transaction.payer;
-    document.getElementById('edit-trans-account').value = transaction.account;
+    document.getElementById('edit-trans-from-account').value = transaction.fromAccount;
+    document.getElementById('edit-trans-to-account').value = transaction.toAccount;
+    document.getElementById('edit-trans-author').value = transaction.author;
+    document.getElementById('edit-trans-repartition').value = transaction.repartition;
 
     modal.classList.remove('hidden');
 };
@@ -1318,8 +1051,8 @@ const openEditTransferModal = (transferId) => {
     fromSelect.innerHTML = accountOptions;
     toSelect.innerHTML = accountOptions;
 
-    fromSelect.value = transfer.payer;
-    toSelect.value = transfer.account;
+    fromSelect.value = transfer.fromAccount;
+    toSelect.value = transfer.toAccount;
 
     modal.classList.remove('hidden');
 };

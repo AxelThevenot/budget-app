@@ -33,6 +33,12 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('add-transaction-form')?.addEventListener('submit', (e) => {
         e.preventDefault();
         const categoryName = document.getElementById('trans-category').value;
+        const category = state.config.categories.find(c => c.name === categoryName);
+        const type = category ? category.type : '';
+
+        const fromAccountField = document.getElementById('trans-from-account');
+        const toAccountField = document.getElementById('trans-to-account');
+
         const newTransaction = {
             id: Date.now(),
             date: document.getElementById('trans-date').value,
@@ -40,11 +46,14 @@ document.addEventListener('DOMContentLoaded', () => {
             amount: parseFloat(document.getElementById('trans-amount').value),
             category: categoryName,
             subcategory: document.getElementById('trans-subcategory').value,
-            payer: document.getElementById('trans-payer').value,
-            account: document.getElementById('trans-account').value,
+            fromAccount: fromAccountField.disabled ? 'Externe' : fromAccountField.value,
+            toAccount: toAccountField.disabled ? 'Externe' : toAccountField.value,
+            author: document.getElementById('trans-payer').value,
+            repartition: document.getElementById('trans-repartition').value,
         };
+
         if (!newTransaction.subcategory) {
-             showModal("Veuillez sélectionner une sous-catégorie valide.", [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
+            showModal("Veuillez sélectionner une sous-catégorie valide.", [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
             return;
         }
         state.transactions.push(newTransaction);
@@ -98,6 +107,12 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             renderPlanning(month);
             saveData();
+        } else if (e.target.matches('#create-empty-budget-btn')) {
+            const month = state.currentMonth;
+            state.budgets[month] = [];
+            state.planningLocked[month] = false;
+            renderPlanning(month);
+            saveData();
         } else if (e.target.matches('#prefill-budget-btn')) {
             const month = state.currentMonth;
             if (!state.budgets[month]) state.budgets[month] = [];
@@ -109,22 +124,26 @@ document.addEventListener('DOMContentLoaded', () => {
             if (lastMonthBudget) {
                 state.budgets[month] = lastMonthBudget.map(item => ({...item, id: Date.now() + Math.random()}));
             } else {
-                // Prefill with default categories if no previous month
-                const defaultItems = [];
-                state.config.categories.forEach(cat => {
-                    if (cat.type !== 'Revenus' && cat.type !== 'Virement') {
-                        defaultItems.push({
-                            id: Date.now() + Math.random(),
-                            description: cat.subcategories[0],
-                            subcategory: cat.subcategories[0],
-                            amount: 0,
-                            repartition: 'PRORATA'
-                        });
-                    }
-                });
-                state.budgets[month] = defaultItems;
+                showModal("Aucun budget trouvé pour le mois précédent.", [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
             }
             state.planningLocked[month] = false;
+            renderPlanning(month);
+            saveData();
+        } else if (e.target.matches('.add-unbudgeted-item')) {
+            const month = state.currentMonth;
+            const categoryName = e.target.dataset.category;
+            const subcategoryName = e.target.dataset.subcategory;
+            const category = state.config.categories.find(c => c.name === categoryName);
+            if (!category) return;
+
+            if (!state.budgets[month]) state.budgets[month] = [];
+            state.budgets[month].push({
+                id: Date.now(),
+                description: subcategoryName,
+                subcategory: subcategoryName,
+                amount: 0,
+                repartition: 'PRORATA'
+            });
             renderPlanning(month);
             saveData();
         }
@@ -154,8 +173,10 @@ document.addEventListener('DOMContentLoaded', () => {
             transaction.amount = parseFloat(document.getElementById('edit-trans-amount').value);
             transaction.category = document.getElementById('edit-trans-category').value;
             transaction.subcategory = document.getElementById('edit-trans-subcategory').value;
-            transaction.payer = document.getElementById('edit-trans-payer').value;
-            transaction.account = document.getElementById('edit-trans-account').value;
+            transaction.fromAccount = document.getElementById('edit-trans-from-account').value;
+            transaction.toAccount = document.getElementById('edit-trans-to-account').value;
+            transaction.author = document.getElementById('edit-trans-payer').value;
+            transaction.repartition = document.getElementById('edit-trans-repartition').value;
         }
         saveData();
         renderAll();
@@ -185,8 +206,10 @@ document.addEventListener('DOMContentLoaded', () => {
             amount: parseFloat(document.getElementById('transfer-amount').value),
             category: 'Virements Internes',
             subcategory: document.getElementById('transfer-subcategory').value,
-            payer: document.getElementById('transfer-from-account').value,
-            account: document.getElementById('transfer-to-account').value,
+            fromAccount: document.getElementById('transfer-from-account').value,
+            toAccount: document.getElementById('transfer-to-account').value,
+            payer: 'N/A', // Author is not relevant for internal transfers
+            repartition: 'EGAL' // Default repartition for transfers
         };
         state.transactions.push(newTransfer);
         e.target.reset();
@@ -211,8 +234,8 @@ document.addEventListener('DOMContentLoaded', () => {
             transfer.description = document.getElementById('edit-transfer-desc').value;
             transfer.amount = parseFloat(document.getElementById('edit-transfer-amount').value);
             transfer.subcategory = document.getElementById('edit-transfer-subcategory').value;
-            transfer.payer = document.getElementById('edit-transfer-from-account').value;
-            transfer.account = document.getElementById('edit-transfer-to-account').value;
+            transfer.fromAccount = document.getElementById('edit-transfer-from-account').value;
+            transfer.toAccount = document.getElementById('edit-transfer-to-account').value;
         }
         saveData();
         renderAll();
@@ -290,10 +313,17 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    document.getElementById('dashboard-period-toggle')?.addEventListener('change', e => {
+        if (e.target.matches('#period-toggle-checkbox')) {
+            state.dashboardPeriod = e.target.checked ? 'annual' : 'monthly';
+            renderDashboard();
+        }
+    });
+
     document.getElementById('dashboard-person-filter')?.addEventListener('click', e => {
         if (e.target.matches('.filter-btn')) {
             state.dashboardFilters.person = e.target.dataset.person;
-            renderDashboard(state.currentMonth);
+            renderDashboard();
         }
     });
 
@@ -305,7 +335,7 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 state.dashboardFilters.accounts = state.dashboardFilters.accounts.filter(acc => acc !== accountName);
             }
-            renderDashboard(state.currentMonth);
+            renderDashboard();
         }
     });
 });

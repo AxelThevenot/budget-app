@@ -656,8 +656,6 @@ document.addEventListener('DOMContentLoaded', () => {
         renderPlanning(month);
         renderAnnual();
         renderConfig();
-        renderSpecs();
-        renderDocs();
         updateActiveNav();
     };
 
@@ -1775,73 +1773,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    const renderSpecs = () => {
-        const container = document.getElementById('specs-view');
-        if (!container) return;
-        container.innerHTML = `
-            <article>
-                <h3><strong>📋 CONTRAT DE SPÉCIFICATIONS FONCTIONNELLES</strong></h3>
-                <p><strong>Version:</strong> 4.0 | <strong>Date:</strong> ${new Date().toLocaleDateString('fr-FR')}</p>
-                <p>Le présent document constitue le Cahier des Charges pour le développement et la maintenance de l'application "Tableau de Bord Budgétaire".</p>
-
-                <h4><strong>Article 1 : Spécifications Fonctionnelles Clés</strong></h4>
-                <ol>
-                    <li><strong>Planification par Défaut :</strong> La vue de planification (<code>planning-view</code>) doit être en mode "verrouillé" par défaut pour tout nouveau mois consulté. L'utilisateur doit activement cliquer sur "Déverrouiller" pour passer en mode édition.</li>
-                    <li><strong>Vue Unifiée du "Restant" :</strong> Les modules suivants doivent utiliser un composant d'affichage identique, hiérarchique et dépliable, centré sur la valeur "Restant" (Budget - Réel) :
-                        <ul>
-                            <li>Tableau de Bord : <code>#dashboard-remaining-budget</code></li>
-                            <li>Planification (mode verrouillé) : <code>#planning-container</code></li>
-                            <li>Bilan Annuel : <code>#annual-expense-analysis</code></li>
-                        </ul>
-                    </li>
-                </ol>
-
-                <h4><strong>Article 2 : Règles de Visualisation des Données</strong></h4>
-                <ol>
-                    <li><strong>Graphique Annuel des Flux :</strong> Le graphique <code>#annual-income-expenses-chart</code> doit être de type "barres groupées", affichant pour chaque mois une barre "Revenus" et une barre "Sorties" (dépenses + épargne). Il ne doit plus être un graphique de type "stacked" ou avec une ligne.</li>
-                    <li><strong>Palette de Couleurs Sémantique :</strong> La palette de couleurs définie doit être appliquée de manière cohérente sur tous les graphiques, notamment les diagrammes circulaires et les barres de flux.
-                        <ul>
-                            <li><strong>Revenus :</strong> Vert (<code>#16a34a</code>).</li>
-                            <li><strong>Épargne & Investissement :</strong> Bleu (<code>#2563eb</code>).</li>
-                            <li><strong>Frais Fixes :</strong> Rouge (<code>#dc2626</code>).</li>
-                            <li><strong>Dépenses Variables :</strong> Orange (<code>#f97316</code>).</li>
-                            <li><strong>Crédits / Dettes :</strong> Jaune/Ambre (<code>#f59e0b</code>).</li>
-                        </ul>
-                    </li>
-                </ol>
-            </article>
-        `;
-    };
-
-    const renderDocs = () => {
-        const container = document.getElementById('docs-view');
-        if (!container) return;
-        container.innerHTML = `
-            <article>
-                <h3><strong>📖 Guide d'Utilisation de votre Tableau de Bord Budgétaire</strong></h3>
-                <p>Bienvenue ! Cet outil est conçu pour vous aider à maîtriser vos finances grâce à la méthode du <strong>budget base zéro</strong>.</p>
-
-                <h4><strong>🚀 Le Cycle Mensuel en 5 Étapes</strong></h4>
-                <ol>
-                    <li><strong>Étape 1 : Configurez (Une seule fois)</strong>
-                        <p>Allez dans <strong>⚙️ Configuration</strong> pour définir vos noms, comptes, et catégories de dépenses.</p>
-                    </li>
-                    <li><strong>Étape 2 : Planifiez votre Mois</strong>
-                        <p>Dans <strong>🗓️ Planification</strong>, cliquez sur "Déverrouiller" pour passer en mode édition. Allouez chaque euro de vos revenus prévus jusqu'à ce que le "Reste à allouer" soit à <strong>0,00 €</strong>. N'oubliez pas de "Verrouiller" à nouveau pour sauvegarder et passer en mode suivi.</p>
-                    </li>
-                    <li><strong>Étape 3 : Renseignez vos Opérations</strong>
-                         <p>Au fil du mois, enregistrez chaque dépense et revenu dans <strong>✍️ Transactions</strong> et chaque virement entre vos comptes dans <strong>📈 Bilan Annuel</strong>.</p>
-                    </li>
-                    <li><strong>Étape 4 : Suivez et Analysez</strong>
-                        <p>Le <strong>📊 Tableau de Bord</strong> et la vue <strong>🗓️ Planification</strong> (en mode verrouillé) sont maintenant vos meilleurs alliés. Ils vous montrent en temps réel ce qu'il vous reste à dépenser pour chaque poste, avec un code couleur simple : vert si vous êtes dans le budget, rouge si vous avez dépassé.</p>
-                    </li>
-                    <li><strong>Étape 5 : Rééquilibrez les Comptes</strong>
-                        <p>En fin de période, le module <strong>"Rééquilibrage"</strong> dans le bilan annuel vous indique les virements à effectuer pour que l'épargne de chacun se retrouve sur son compte personnel.</p>
-                    </li>
-                </ol>
-            </article>
-        `;
-    };
     // #endregion
 
     // #region Modals & Forms

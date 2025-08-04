@@ -2,6 +2,7 @@
 let state = {
     currentView: 'dashboard',
     currentMonth: 'Juillet 2025',
+    dashboardPeriod: 'monthly', // 'monthly' or 'annual'
     planningLocked: {},
     dashboardFilters: {
         person: 'all',
@@ -34,29 +35,40 @@ let state = {
         ]
     },
     transactions: [
-        { id: 1659358800001, date: '2025-07-01', description: 'Salaire Axel', amount: 3000, category: 'Salaires & Primes', subcategory: 'Salaire', payer: 'Axel', account: 'Compte Boursorama Axel' },
-        { id: 1659358800002, date: '2025-07-01', description: 'Salaire Léa', amount: 2000, category: 'Salaires & Primes', subcategory: 'Salaire', payer: 'Léa', account: 'Compte Société Générale Léa' },
-        { id: 1659358800003, date: '2025-07-02', description: 'Versement commun', amount: 1500, category: 'Virements Internes', subcategory: 'Versement Initial', payer: 'Compte Boursorama Axel', account: 'Compte Commun Boursorama' },
-        { id: 1659358800004, date: '2025-07-02', description: 'Versement commun', amount: 1000, category: 'Virements Internes', subcategory: 'Versement Initial', payer: 'Compte Société Générale Léa', account: 'Compte Commun Boursorama' },
-        { id: 1659358800005, date: '2025-07-05', description: 'Loyer', amount: 1200, category: 'Logement', subcategory: 'Loyer / Crédit', payer: 'Axel', account: 'Compte Commun Boursorama' },
-        { id: 1659358800006, date: '2025-07-10', description: 'Courses', amount: 550, category: 'Quotidien', subcategory: 'Supermarché', payer: 'Léa', account: 'Compte Commun Boursorama' },
-        { id: 1659358800007, date: '2025-07-15', description: 'Crédit Auto', amount: 300, category: 'Remboursements', subcategory: 'Crédit Auto', payer: 'Axel', account: 'Compte Commun Boursorama' },
-        { id: 1659358800008, date: '2025-07-20', description: 'Shopping Axel', amount: 700, category: 'Shopping', subcategory: 'Vêtements & Chaussures', payer: 'Axel', account: 'Compte Boursorama Axel' },
-        { id: 1659358800009, date: '2025-07-22', description: 'Restaurant Léa', amount: 750, category: 'Loisirs & Sorties', subcategory: 'Restaurants & Bars', payer: 'Léa', account: 'Compte Société Générale Léa' },
-        { id: 1659358800019, date: '2025-07-25', description: 'Rattrapage Courses', amount: 50, category: 'Virements Internes', subcategory: 'Rattrapage', payer: 'Compte Boursorama Axel', account: 'Compte Société Générale Léa' },
-        { id: 1659358800020, date: '2025-07-28', description: 'Virement Épargne Externe Axel', amount: 300, category: 'Placements & Provisions', subcategory: 'Livret A', payer: 'Axel', account: 'Compte Boursorama Axel' },
-        { id: 1659358800021, date: '2025-07-28', description: 'Virement Épargne Externe Léa', amount: 200, category: 'Placements & Provisions', subcategory: 'Livret A', payer: 'Léa', account: 'Compte Société Générale Léa' },
-        { id: 1659358800010, date: '2025-08-01', description: 'Salaire Axel', amount: 3000, category: 'Salaires & Primes', subcategory: 'Salaire', payer: 'Axel', account: 'Compte Boursorama Axel' },
-        { id: 1659358800011, date: '2025-08-01', description: 'Salaire Léa', amount: 2000, category: 'Salaires & Primes', subcategory: 'Salaire', payer: 'Léa', account: 'Compte Société Générale Léa' },
-        { id: 1659358800022, date: '2025-08-02', description: 'Versement commun', amount: 1620, category: 'Virements Internes', subcategory: 'Versement Initial', payer: 'Compte Boursorama Axel', account: 'Compte Commun Boursorama' },
-        { id: 1659358800023, date: '2025-08-02', description: 'Versement commun', amount: 1080, category: 'Virements Internes', subcategory: 'Versement Initial', payer: 'Compte Société Générale Léa', account: 'Compte Commun Boursorama' },
-        { id: 1659358800012, date: '2025-08-05', description: 'Loyer', amount: 1200, category: 'Logement', subcategory: 'Loyer / Crédit', payer: 'Axel', account: 'Compte Commun Boursorama' },
-        { id: 1659358800013, date: '2025-08-10', description: 'Courses', amount: 750, category: 'Quotidien', subcategory: 'Supermarché', payer: 'Léa', account: 'Compte Commun Boursorama' },
-        { id: 1659358800014, date: '2025-08-15', description: 'Crédit Auto', amount: 300, category: 'Remboursements', subcategory: 'Crédit Auto', payer: 'Axel', account: 'Compte Commun Boursorama' },
-        { id: 1659358800015, date: '2025-08-20', description: 'Sport Axel', amount: 650, category: 'Loisirs & Sorties', subcategory: 'Activités Sportives', payer: 'Axel', account: 'Compte Boursorama Axel' },
-        { id: 1659358800016, date: '2025-08-22', description: 'Cadeau Anniversaire', amount: 750, category: 'Shopping', subcategory: 'Cadeaux', payer: 'Léa', account: 'Compte Société Générale Léa' },
-        { id: 1659358800017, date: '2025-08-28', description: 'Virement Épargne Externe Axel', amount: 400, category: 'Placements & Provisions', subcategory: 'Assurance Vie', payer: 'Axel', account: 'Compte Boursorama Axel' },
-        { id: 1659358800018, date: '2025-08-28', description: 'Virement Épargne Externe Léa', amount: 300, category: 'Placements & Provisions', subcategory: 'PEA', payer: 'Léa', account: 'Compte Société Générale Léa' },
+        // --- Juillet 2025 ---
+        // Revenus
+        { id: 1659358800001, date: '2025-07-01', description: 'Salaire Axel', amount: 3000, category: 'Salaires & Primes', subcategory: 'Salaire', fromAccount: 'Externe', toAccount: 'Compte Boursorama Axel', author: 'Axel', repartition: 'Personnel (Personne 1)' },
+        { id: 1659358800002, date: '2025-07-01', description: 'Salaire Léa', amount: 2000, category: 'Salaires & Primes', subcategory: 'Salaire', fromAccount: 'Externe', toAccount: 'Compte Société Générale Léa', author: 'Léa', repartition: 'Personnel (Personne 2)' },
+        // Dépenses
+        { id: 1659358800005, date: '2025-07-05', description: 'Loyer', amount: 1200, category: 'Logement', subcategory: 'Loyer / Crédit', fromAccount: 'Compte Commun Boursorama', toAccount: 'Externe', author: 'Axel', repartition: 'PRORATA' },
+        { id: 1659358800006, date: '2025-07-10', description: 'Courses', amount: 550, category: 'Quotidien', subcategory: 'Supermarché', fromAccount: 'Compte Commun Boursorama', toAccount: 'Externe', author: 'Léa', repartition: 'PRORATA' },
+        { id: 1659358800007, date: '2025-07-15', description: 'Crédit Auto', amount: 300, category: 'Remboursements', subcategory: 'Crédit Auto', fromAccount: 'Compte Commun Boursorama', toAccount: 'Externe', author: 'Axel', repartition: 'PRORATA' },
+        { id: 1659358800008, date: '2025-07-20', description: 'Shopping Axel', amount: 700, category: 'Shopping', subcategory: 'Vêtements & Chaussures', fromAccount: 'Compte Boursorama Axel', toAccount: 'Externe', author: 'Axel', repartition: 'Personnel (Personne 1)' },
+        { id: 1659358800009, date: '2025-07-22', description: 'Restaurant Léa', amount: 750, category: 'Loisirs & Sorties', subcategory: 'Restaurants & Bars', fromAccount: 'Compte Société Générale Léa', toAccount: 'Externe', author: 'Léa', repartition: 'Personnel (Personne 2)' },
+        // Epargne
+        { id: 1659358800020, date: '2025-07-28', description: 'Virement Épargne Externe Axel', amount: 300, category: 'Placements & Provisions', subcategory: 'Livret A', fromAccount: 'Compte Boursorama Axel', toAccount: 'Externe', author: 'Axel', repartition: 'Personnel (Personne 1)' },
+        { id: 1659358800021, date: '2025-07-28', description: 'Virement Épargne Externe Léa', amount: 200, category: 'Placements & Provisions', subcategory: 'Livret A', fromAccount: 'Compte Société Générale Léa', toAccount: 'Externe', author: 'Léa', repartition: 'Personnel (Personne 2)' },
+        // Virements
+        { id: 1659358800003, date: '2025-07-02', description: 'Versement commun', amount: 1500, category: 'Virements Internes', subcategory: 'Versement Initial', fromAccount: 'Compte Boursorama Axel', toAccount: 'Compte Commun Boursorama', author: 'Axel', repartition: 'EGAL' },
+        { id: 1659358800004, date: '2025-07-02', description: 'Versement commun', amount: 1000, category: 'Virements Internes', subcategory: 'Versement Initial', fromAccount: 'Compte Société Générale Léa', toAccount: 'Compte Commun Boursorama', author: 'Léa', repartition: 'EGAL' },
+        { id: 1659358800019, date: '2025-07-25', description: 'Rattrapage Courses', amount: 50, category: 'Virements Internes', subcategory: 'Rattrapage', fromAccount: 'Compte Boursorama Axel', toAccount: 'Compte Société Générale Léa', author: 'Axel', repartition: 'EGAL' },
+
+        // --- Août 2025 ---
+        // Revenus
+        { id: 1659358800010, date: '2025-08-01', description: 'Salaire Axel', amount: 3000, category: 'Salaires & Primes', subcategory: 'Salaire', fromAccount: 'Externe', toAccount: 'Compte Boursorama Axel', author: 'Axel', repartition: 'Personnel (Personne 1)' },
+        { id: 1659358800011, date: '2025-08-01', description: 'Salaire Léa', amount: 2000, category: 'Salaires & Primes', subcategory: 'Salaire', fromAccount: 'Externe', toAccount: 'Compte Société Générale Léa', author: 'Léa', repartition: 'Personnel (Personne 2)' },
+        // Dépenses
+        { id: 1659358800012, date: '2025-08-05', description: 'Loyer', amount: 1200, category: 'Logement', subcategory: 'Loyer / Crédit', fromAccount: 'Compte Commun Boursorama', toAccount: 'Externe', author: 'Axel', repartition: 'PRORATA' },
+        { id: 1659358800013, date: '2025-08-10', description: 'Courses', amount: 750, category: 'Quotidien', subcategory: 'Supermarché', fromAccount: 'Compte Commun Boursorama', toAccount: 'Externe', author: 'Léa', repartition: 'PRORATA' },
+        { id: 1659358800014, date: '2025-08-15', description: 'Crédit Auto', amount: 300, category: 'Remboursements', subcategory: 'Crédit Auto', fromAccount: 'Compte Commun Boursorama', toAccount: 'Externe', author: 'Axel', repartition: 'PRORATA' },
+        { id: 1659358800015, date: '2025-08-20', description: 'Sport Axel', amount: 650, category: 'Loisirs & Sorties', subcategory: 'Activités Sportives', fromAccount: 'Compte Boursorama Axel', toAccount: 'Externe', author: 'Axel', repartition: 'Personnel (Personne 1)' },
+        { id: 1659358800016, date: '2025-08-22', description: 'Cadeau Anniversaire', amount: 750, category: 'Shopping', subcategory: 'Cadeaux', fromAccount: 'Compte Société Générale Léa', toAccount: 'Externe', author: 'Léa', repartition: 'Personnel (Personne 2)' },
+        // Epargne
+        { id: 1659358800017, date: '2025-08-28', description: 'Virement Épargne Externe Axel', amount: 400, category: 'Placements & Provisions', subcategory: 'Assurance Vie', fromAccount: 'Compte Boursorama Axel', toAccount: 'Externe', author: 'Axel', repartition: 'Personnel (Personne 1)' },
+        { id: 1659358800018, date: '2025-08-28', description: 'Virement Épargne Externe Léa', amount: 300, category: 'Placements & Provisions', subcategory: 'PEA', fromAccount: 'Compte Société Générale Léa', toAccount: 'Externe', author: 'Léa', repartition: 'Personnel (Personne 2)' },
+        // Virements
+        { id: 1659358800022, date: '2025-08-02', description: 'Versement commun', amount: 1620, category: 'Virements Internes', subcategory: 'Versement Initial', fromAccount: 'Compte Boursorama Axel', toAccount: 'Compte Commun Boursorama', author: 'Axel', repartition: 'EGAL' },
+        { id: 1659358800023, date: '2025-08-02', description: 'Versement commun', amount: 1080, category: 'Virements Internes', subcategory: 'Versement Initial', fromAccount: 'Compte Société Générale Léa', toAccount: 'Compte Commun Boursorama', author: 'Léa', repartition: 'EGAL' },
     ],
     budgets: {
         "Juillet 2025": [

@@ -26,17 +26,24 @@
                 <a data-view="dashboard" class="nav-link active">📊 Tableau de Bord</a>
                 <a data-view="transactions" class="nav-link">✍️ Transactions</a>
                 <a data-view="planning" class="nav-link">🗓️ Planification</a>
-                <a data-view="annual" class="nav-link">📈 Bilan Annuel</a>
+                <a data-view="accounts" class="nav-link">💳 Comptes</a>
                 <a data-view="config" class="nav-link">⚙️ Configuration</a>
-                <a data-view="specs" class="nav-link">📋 Spécifications</a>
-                <a data-view="docs" class="nav-link">📖 Documentation</a>
             </nav>
         </div>
 
         <main id="app-content">
             <!-- Dashboard View -->
             <div id="dashboard-view" class="view space-y-6">
-                <div id="month-navigator-dashboard" class="flex justify-center items-center gap-4"></div>
+                <div class="flex justify-between items-center">
+                    <div id="month-navigator-dashboard" class="flex justify-center items-center gap-4"></div>
+                    <div id="dashboard-period-toggle" class="toggle-switch">
+                        <input type="checkbox" id="period-toggle-checkbox" class="toggle-switch-checkbox" data-period-monthly="monthly" data-period-annual="annual">
+                        <label class="toggle-switch-label" for="period-toggle-checkbox">
+                            <span class="toggle-switch-inner"></span>
+                            <span class="toggle-switch-switch"></span>
+                        </label>
+                    </div>
+                </div>
 
                 <!-- Filters -->
                 <div class="card">
@@ -55,33 +62,54 @@
                 <div id="dashboard-summary-cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"></div>
 
                 <div class="card">
-                    <h3 class="text-xl font-bold mb-4">Budget Restant ce Mois-ci</h3>
-                    <div id="dashboard-remaining-budget" class="space-y-2"></div>
+                    <h3 class="text-xl font-bold mb-4">Analyse des Dépenses</h3>
+                    <div id="expense-analysis-container" class="space-y-2"></div>
                 </div>
 
-                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    <div class="card lg:col-span-1">
-                         <h3 class="text-xl font-bold text-center mb-4">Détail des Revenus</h3>
-                         <div id="dashboard-income-details"></div>
+                <!-- Monthly Charts -->
+                <div id="monthly-charts-container" class="space-y-6">
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div class="card lg:col-span-1">
+                             <h3 class="text-xl font-bold text-center mb-4">Détail des Revenus</h3>
+                             <div id="dashboard-income-details"></div>
+                        </div>
+                        <div class="card lg:col-span-2">
+                            <h3 class="text-xl font-bold text-center mb-4">Répartition des Sorties par Type</h3>
+                            <div class="chart-container">
+                                <canvas id="dashboard-type-chart"></canvas>
+                            </div>
+                        </div>
                     </div>
-                    <div class="card lg:col-span-2">
-                        <h3 class="text-xl font-bold text-center mb-4">Répartition des Sorties par Type</h3>
-                        <div class="chart-container">
-                            <canvas id="dashboard-type-chart"></canvas>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="card">
+                            <h3 class="text-xl font-bold text-center mb-4">Dépenses par Catégorie</h3>
+                            <div class="chart-container h-[400px]">
+                                <canvas id="dashboard-category-chart"></canvas>
+                            </div>
+                        </div>
+                        <div class="card">
+                            <h3 class="text-xl font-bold text-center mb-4">Bilan par Personne</h3>
+                            <div class="chart-container h-[400px]">
+                                 <canvas id="personal-breakdown-chart"></canvas>
+                            </div>
                         </div>
                     </div>
                 </div>
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <div class="card">
-                        <h3 class="text-xl font-bold text-center mb-4">Dépenses par Catégorie</h3>
-                        <div class="chart-container h-[400px]">
-                            <canvas id="dashboard-category-chart"></canvas>
+
+                <!-- Annual Charts -->
+                <div id="annual-charts-container" class="hidden space-y-6">
+                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="card">
+                            <h3 class="text-xl font-bold text-center mb-4">Flux Mensuels (Revenus vs Sorties)</h3>
+                            <div class="chart-container h-[400px]">
+                                <canvas id="annual-income-expenses-chart"></canvas>
+                            </div>
                         </div>
-                    </div>
-                    <div class="card">
-                        <h3 class="text-xl font-bold text-center mb-4">Bilan par Personne</h3>
-                        <div class="chart-container h-[400px]">
-                             <canvas id="personal-breakdown-chart"></canvas>
+                        <div class="card">
+                            <h3 class="text-xl font-bold text-center mb-4">Composition des Dépenses Annuelles</h3>
+                            <div class="chart-container h-[400px]">
+                                <canvas id="annual-expense-type-chart"></canvas>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -99,8 +127,19 @@
                             <input type="number" id="trans-amount" placeholder="Montant (positif)" step="0.01" class="w-full p-2 border rounded-lg" required>
                             <select id="trans-category" class="w-full p-2 border rounded-lg bg-slate-50" required></select>
                             <select id="trans-subcategory" class="w-full p-2 border rounded-lg bg-slate-50" required></select>
-                            <select id="trans-payer" class="w-full p-2 border rounded-lg" required></select>
-                            <select id="trans-account" class="w-full p-2 border rounded-lg" required></select>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label for="trans-from-account" class="text-sm font-semibold">Du Compte</label>
+                                    <select id="trans-from-account" class="w-full p-2 border rounded-lg" required></select>
+                                </div>
+                                <div>
+                                    <label for="trans-to-account" class="text-sm font-semibold">Au Compte</label>
+                                    <select id="trans-to-account" class="w-full p-2 border rounded-lg" required></select>
+                                </div>
+                            </div>
+                            <select id="trans-repartition" class="w-full p-2 border rounded-lg bg-slate-50" required></select>
+                            <label for="trans-author" class="text-sm font-semibold">Auteur</label>
+                            <select id="trans-author" class="w-full p-2 border rounded-lg" required></select>
                             <button type="submit" class="w-full bg-lime-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-lime-800 transition-colors">Ajouter</button>
                         </form>
                     </div>
@@ -130,10 +169,12 @@
             <div id="planning-view" class="view hidden space-y-6">
                  <div class="flex justify-between items-center flex-wrap gap-4">
                     <div id="month-navigator-planning" class="flex justify-start items-center gap-4"></div>
-                    <button id="planning-lock-btn" class="flex items-center space-x-2 p-2 rounded-lg bg-slate-100 hover:bg-slate-200 transition-colors">
-                        <span id="planning-lock-icon">🔒</span>
-                        <span id="planning-lock-text">Verrouiller</span>
-                    </button>
+                    <div id="planning-lock-btn-container" class="hidden">
+                        <button id="planning-lock-btn" class="flex items-center space-x-2 p-2 rounded-lg bg-slate-100 hover:bg-slate-200 transition-colors">
+                            <span id="planning-lock-icon">🔒</span>
+                            <span id="planning-lock-text">Verrouiller</span>
+                        </button>
+                    </div>
                 </div>
                 <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
                     <div id="planning-container" class="lg:col-span-3 card">
@@ -157,28 +198,11 @@
                 </div>
             </div>
 
-            <!-- Annual View -->
-            <div id="annual-view" class="view hidden space-y-6">
-                <h2 class="text-2xl font-bold text-slate-800">Bilan Annuel</h2>
-                <div id="annual-summary-cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"></div>
-                 <div class="card">
-                    <h3 class="text-xl font-bold mb-4">Analyse Annuelle des Dépenses</h3>
-                    <div id="annual-expense-analysis" class="space-y-2"></div>
-                </div>
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <div class="card">
-                        <h3 class="text-xl font-bold text-center mb-4">Flux Mensuels (Revenus vs Sorties)</h3>
-                        <div class="chart-container h-[400px]">
-                            <canvas id="annual-income-expenses-chart"></canvas>
-                        </div>
-                    </div>
-                    <div class="card">
-                        <h3 class="text-xl font-bold text-center mb-4">Composition des Dépenses Annuelles</h3>
-                        <div class="chart-container h-[400px]">
-                            <canvas id="annual-expense-type-chart"></canvas>
-                        </div>
-                    </div>
-                </div>
+
+
+            <!-- Accounts View -->
+            <div id="accounts-view" class="view hidden space-y-6">
+                <h2 class="text-2xl font-bold text-slate-800">Comptes</h2>
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     <div class="lg:col-span-1 card h-fit">
                         <h3 class="text-xl font-bold mb-4">Ajouter un Virement / Rattrapage</h3>
@@ -278,8 +302,19 @@
                 <input type="number" id="edit-trans-amount" placeholder="Montant" step="0.01" class="w-full p-2 border rounded-lg" required>
                 <select id="edit-trans-category" class="w-full p-2 border rounded-lg bg-slate-50" required></select>
                 <select id="edit-trans-subcategory" class="w-full p-2 border rounded-lg bg-slate-50" required></select>
-                <select id="edit-trans-payer" class="w-full p-2 border rounded-lg" required></select>
-                <select id="edit-trans-account" class="w-full p-2 border rounded-lg" required></select>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label for="edit-trans-from-account" class="text-sm font-semibold">Du Compte</label>
+                        <select id="edit-trans-from-account" class="w-full p-2 border rounded-lg" required></select>
+                    </div>
+                    <div>
+                        <label for="edit-trans-to-account" class="text-sm font-semibold">Au Compte</label>
+                        <select id="edit-trans-to-account" class="w-full p-2 border rounded-lg" required></select>
+                    </div>
+                </div>
+                <select id="edit-trans-repartition" class="w-full p-2 border rounded-lg bg-slate-50" required></select>
+                <label for="edit-trans-author" class="text-sm font-semibold">Auteur</label>
+                <select id="edit-trans-author" class="w-full p-2 border rounded-lg" required></select>
                 <div class="flex justify-between items-center pt-4">
                     <button type="button" id="delete-transaction-btn" class="bg-red-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-700 transition-colors">Supprimer</button>
                     <div>
