@@ -103,27 +103,47 @@
                  <div id="month-navigator-transactions" class="flex justify-center items-center gap-4"></div>
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     <div class="lg:col-span-1 card h-fit">
-                        <h3 class="text-xl font-bold mb-4">Ajouter une Transaction</h3>
+                        <h3 class="text-xl font-bold mb-4">Ajouter une Opération</h3>
                         <form id="add-transaction-form" class="space-y-4">
-                            <input type="date" id="trans-date" class="w-full p-2 border rounded-lg" required>
-                            <input type="text" id="trans-desc" placeholder="Description" class="w-full p-2 border rounded-lg" required>
-                            <input type="number" id="trans-amount" placeholder="Montant (positif)" step="0.01" class="w-full p-2 border rounded-lg" required>
-                            <select id="trans-category" class="w-full p-2 border rounded-lg bg-slate-50" required></select>
-                            <select id="trans-subcategory" class="w-full p-2 border rounded-lg bg-slate-50" required></select>
-                            <div class="grid grid-cols-2 gap-2">
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+                                <div class="md:col-span-2">
+                                    <label for="trans-desc" class="text-sm font-semibold">Description</label>
+                                    <input type="text" id="trans-desc" placeholder="Ex: Courses de la semaine" class="w-full p-2 border rounded-lg mt-1" required>
+                                </div>
+                                <div>
+                                    <label for="trans-amount" class="text-sm font-semibold">Montant</label>
+                                    <input type="number" id="trans-amount" placeholder="0.00" step="0.01" class="w-full p-2 border rounded-lg mt-1" required>
+                                </div>
+                                <div>
+                                    <label for="trans-date" class="text-sm font-semibold">Date</label>
+                                    <input type="date" id="trans-date" class="w-full p-2 border rounded-lg mt-1" required>
+                                </div>
+                                <div class="md:col-span-2">
+                                    <label for="trans-category" class="text-sm font-semibold">Catégorie</label>
+                                    <select id="trans-category" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
+                                </div>
+                                <div>
+                                    <label for="trans-subcategory" class="text-sm font-semibold">Sous-catégorie</label>
+                                    <select id="trans-subcategory" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
+                                </div>
+                                 <div id="trans-author-container">
+                                    <label for="trans-author" class="text-sm font-semibold">Auteur</label>
+                                    <select id="trans-author" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
+                                </div>
                                 <div>
                                     <label for="trans-from-account" class="text-sm font-semibold">Du Compte</label>
-                                    <select id="trans-from-account" class="w-full p-2 border rounded-lg" required></select>
+                                    <select id="trans-from-account" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
                                 </div>
                                 <div>
                                     <label for="trans-to-account" class="text-sm font-semibold">Au Compte</label>
-                                    <select id="trans-to-account" class="w-full p-2 border rounded-lg" required></select>
+                                    <select id="trans-to-account" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
+                                </div>
+                                <div class="md:col-span-2" id="trans-repartition-container">
+                                    <label for="trans-repartition" class="text-sm font-semibold">Répartition</label>
+                                    <select id="trans-repartition" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
                                 </div>
                             </div>
-                            <select id="trans-repartition" class="w-full p-2 border rounded-lg bg-slate-50" required></select>
-                            <label for="trans-author" class="text-sm font-semibold">Auteur</label>
-                            <select id="trans-author" class="w-full p-2 border rounded-lg" required></select>
-                            <button type="submit" class="w-full bg-lime-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-lime-800 transition-colors">Ajouter</button>
+                            <button type="submit" class="w-full bg-lime-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-lime-800 transition-colors mt-4">Ajouter</button>
                         </form>
                     </div>
                     <div class="lg:col-span-2 card">
@@ -131,13 +151,13 @@
                         <p class="text-sm text-slate-400 -mt-3 mb-4">Cliquez sur une ligne pour l'éditer.</p>
                         <div class="overflow-x-auto max-h-[500px]">
                             <table class="w-full text-left text-sm">
-                                <thead>
-                                    <tr class="border-b sticky top-0 bg-white">
-                                        <th class="p-2">Date</th>
-                                        <th class="p-2">Description</th>
-                                        <th class="p-2">Créditeur</th>
-                                        <th class="p-2">Débiteur</th>
-                                        <th class="p-2 text-right">Montant</th>
+                                <thead class="text-xs text-slate-500 uppercase bg-slate-50/75">
+                                    <tr class="border-b border-slate-200">
+                                        <th class="p-3 font-medium">Date</th>
+                                        <th class="p-3 font-medium">Description</th>
+                                        <th class="p-3 font-medium">Flux</th>
+                                        <th class="p-3 font-medium">Imputation</th>
+                                        <th class="p-3 font-medium text-right">Montant</th>
                                     </tr>
                                 </thead>
                                 <tbody id="transactions-table-body">
@@ -185,39 +205,50 @@
 
             <!-- Accounts View -->
             <div id="accounts-view" class="view hidden space-y-6">
-                <h2 class="text-2xl font-bold text-slate-800">Comptes</h2>
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     <div class="lg:col-span-1 card h-fit">
-                        <h3 class="text-xl font-bold mb-4">Ajouter un Virement / Rattrapage</h3>
+                        <h3 class="text-xl font-bold mb-4">Ajouter un Virement</h3>
                         <form id="add-transfer-form" class="space-y-4">
-                            <input type="date" id="transfer-date" class="w-full p-2 border rounded-lg" required>
-                            <input type="number" id="transfer-amount" placeholder="Montant" step="0.01" class="w-full p-2 border rounded-lg" required>
-                            <select id="transfer-subcategory" class="w-full p-2 border rounded-lg bg-slate-50" required></select>
-                            <div class="grid grid-cols-2 gap-2">
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+                                <div class="md:col-span-2">
+                                    <label for="transfer-desc" class="text-sm font-semibold">Description</label>
+                                    <input type="text" id="transfer-desc" placeholder="Ex: Rééquilibrage" class="w-full p-2 border rounded-lg mt-1" required>
+                                </div>
+                                <div>
+                                    <label for="transfer-amount" class="text-sm font-semibold">Montant</label>
+                                    <input type="number" id="transfer-amount" placeholder="0.00" step="0.01" class="w-full p-2 border rounded-lg mt-1" required>
+                                </div>
+                                <div>
+                                    <label for="transfer-date" class="text-sm font-semibold">Date</label>
+                                    <input type="date" id="transfer-date" class="w-full p-2 border rounded-lg mt-1" required>
+                                </div>
                                 <div>
                                     <label for="transfer-from-account" class="text-sm font-semibold">Du Compte</label>
-                                    <select id="transfer-from-account" class="w-full p-2 border rounded-lg" required></select>
+                                    <select id="transfer-from-account" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
                                 </div>
                                 <div>
                                     <label for="transfer-to-account" class="text-sm font-semibold">Au Compte</label>
-                                    <select id="transfer-to-account" class="w-full p-2 border rounded-lg" required></select>
+                                    <select id="transfer-to-account" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
+                                </div>
+                                <div class="md:col-span-2">
+                                    <label for="transfer-author" class="text-sm font-semibold">Auteur du virement</label>
+                                    <select id="transfer-author" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
                                 </div>
                             </div>
-                            <input type="text" id="transfer-desc" placeholder="Description (ex: Rattrapage Juillet)" class="w-full p-2 border rounded-lg" required>
-                            <button type="submit" class="w-full bg-sky-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-sky-700 transition-colors">Ajouter Virement</button>
+                            <button type="submit" class="w-full bg-sky-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-sky-800 transition-colors mt-4">Ajouter Virement</button>
                         </form>
                     </div>
                     <div class="lg:col-span-2 card">
-                        <h3 class="text-xl font-bold mb-4">Historique des Virements & Rattrapages</h3>
+                        <h3 class="text-xl font-bold mb-4">Historique des Virements Internes</h3>
                         <div class="overflow-x-auto max-h-[500px]">
                             <table class="w-full text-left text-sm">
-                                <thead>
-                                    <tr class="border-b sticky top-0 bg-white">
-                                        <th class="p-2">Date</th>
-                                        <th class="p-2">Description</th>
-                                        <th class="p-2">Créditeur</th>
-                                        <th class="p-2">Débiteur</th>
-                                        <th class="p-2 text-right">Montant</th>
+                                <thead class="text-xs text-slate-500 uppercase bg-slate-50/75">
+                                    <tr class="border-b border-slate-200">
+                                        <th class="p-3 font-medium">Date</th>
+                                        <th class="p-3 font-medium">Description</th>
+                                        <th class="p-3 font-medium">Flux</th>
+                                        <th class="p-3 font-medium">Imputation</th>
+                                        <th class="p-3 font-medium text-right">Montant</th>
                                     </tr>
                                 </thead>
                                 <tbody id="transfers-table-body">
@@ -227,8 +258,8 @@
                     </div>
                 </div>
                 <div class="card">
-                    <h3 class="text-xl font-bold mb-4">Rééquilibrage des Comptes Physiques</h3>
-                     <p class="text-sm text-slate-500 -mt-3 mb-4">Compare le solde réel de chaque compte avec sa cible théorique (où l'épargne nette de chacun est dans son compte individuel principal) et suggère les virements pour y parvenir.</p>
+                    <h3 class="text-xl font-bold mb-4">Rééquilibrage des Pots</h3>
+                     <p class="text-sm text-slate-500 -mt-3 mb-4">Compare le solde réel agrégé de chaque "pot" (personnel, commun, etc.) avec sa cible théorique et suggère les virements entre pots pour y parvenir.</p>
                     <div id="annual-rebalancing-container"></div>
                 </div>
             </div>
@@ -238,7 +269,10 @@
                 <h2 class="text-2xl font-bold text-slate-800">Configuration</h2>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div class="card">
-                        <h3 class="text-xl font-bold mb-4">Personnes</h3>
+                        <div class="flex justify-between items-center mb-4">
+                            <h3 class="text-xl font-bold">Personnes</h3>
+                            <button id="save-config-people-btn" class="bg-lime-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-lime-800 transition-colors text-sm">Sauvegarder</button>
+                        </div>
                         <div class="space-y-2">
                             <div>
                                 <label for="person1-name" class="font-semibold">Personne 1:</label>
@@ -251,18 +285,21 @@
                         </div>
                     </div>
                     <div class="card">
-                        <h3 class="text-xl font-bold mb-4">Comptes</h3>
+                        <div class="flex justify-between items-center mb-4">
+                            <h3 class="text-xl font-bold">Comptes</h3>
+                            <button id="save-config-accounts-btn" class="bg-lime-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-lime-800 transition-colors text-sm">Sauvegarder</button>
+                        </div>
                         <div id="config-accounts-container" class="space-y-2"></div>
                         <button id="add-account-btn" class="mt-4 bg-slate-200 text-slate-800 font-bold py-2 px-4 rounded-lg hover:bg-slate-300 transition-colors text-sm">Ajouter un compte</button>
                     </div>
                 </div>
                  <div class="card">
-                    <h3 class="text-xl font-bold mb-4">Catégories & Sous-catégories</h3>
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-xl font-bold">Catégories & Sous-catégories</h3>
+                        <button id="save-config-categories-btn" class="bg-lime-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-lime-800 transition-colors text-sm">Sauvegarder</button>
+                    </div>
                     <div id="config-categories-container" class="space-y-4"></div>
                     <button id="add-category-btn" class="mt-4 bg-slate-200 text-slate-800 font-bold py-2 px-4 rounded-lg hover:bg-slate-300 transition-colors text-sm">Ajouter une catégorie</button>
-                </div>
-                <div class="flex justify-end">
-                    <button id="save-config-btn" class="bg-lime-700 text-white font-bold py-2 px-6 rounded-lg hover:bg-lime-800 transition-colors">Sauvegarder la Configuration</button>
                 </div>
             </div>
 
@@ -280,24 +317,44 @@
             <h3 class="text-xl font-bold mb-4">Éditer la Transaction</h3>
             <form id="edit-transaction-form" class="space-y-4">
                 <input type="hidden" id="edit-trans-id">
-                <input type="date" id="edit-trans-date" class="w-full p-2 border rounded-lg" required>
-                <input type="text" id="edit-trans-desc" placeholder="Description" class="w-full p-2 border rounded-lg" required>
-                <input type="number" id="edit-trans-amount" placeholder="Montant" step="0.01" class="w-full p-2 border rounded-lg" required>
-                <select id="edit-trans-category" class="w-full p-2 border rounded-lg bg-slate-50" required></select>
-                <select id="edit-trans-subcategory" class="w-full p-2 border rounded-lg bg-slate-50" required></select>
-                <div class="grid grid-cols-2 gap-2">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+                    <div class="md:col-span-2">
+                        <label for="edit-trans-desc" class="text-sm font-semibold">Description</label>
+                        <input type="text" id="edit-trans-desc" class="w-full p-2 border rounded-lg mt-1" required>
+                    </div>
+                    <div>
+                        <label for="edit-trans-amount" class="text-sm font-semibold">Montant</label>
+                        <input type="number" id="edit-trans-amount" step="0.01" class="w-full p-2 border rounded-lg mt-1" required>
+                    </div>
+                    <div>
+                        <label for="edit-trans-date" class="text-sm font-semibold">Date</label>
+                        <input type="date" id="edit-trans-date" class="w-full p-2 border rounded-lg mt-1" required>
+                    </div>
+                    <div class="md:col-span-2">
+                        <label for="edit-trans-category" class="text-sm font-semibold">Catégorie</label>
+                        <select id="edit-trans-category" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
+                    </div>
+                    <div>
+                        <label for="edit-trans-subcategory" class="text-sm font-semibold">Sous-catégorie</label>
+                        <select id="edit-trans-subcategory" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
+                    </div>
+                    <div id="edit-trans-author-container">
+                        <label for="edit-trans-author" class="text-sm font-semibold">Auteur</label>
+                        <select id="edit-trans-author" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
+                    </div>
                     <div>
                         <label for="edit-trans-from-account" class="text-sm font-semibold">Du Compte</label>
-                        <select id="edit-trans-from-account" class="w-full p-2 border rounded-lg" required></select>
+                        <select id="edit-trans-from-account" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
                     </div>
                     <div>
                         <label for="edit-trans-to-account" class="text-sm font-semibold">Au Compte</label>
-                        <select id="edit-trans-to-account" class="w-full p-2 border rounded-lg" required></select>
+                        <select id="edit-trans-to-account" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
+                    </div>
+                    <div class="md:col-span-2" id="edit-trans-repartition-container">
+                        <label for="edit-trans-repartition" class="text-sm font-semibold">Répartition</label>
+                        <select id="edit-trans-repartition" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
                     </div>
                 </div>
-                <select id="edit-trans-repartition" class="w-full p-2 border rounded-lg bg-slate-50" required></select>
-                <label for="edit-trans-author" class="text-sm font-semibold">Auteur</label>
-                <select id="edit-trans-author" class="w-full p-2 border rounded-lg" required></select>
                 <div class="flex justify-between items-center pt-4">
                     <button type="button" id="delete-transaction-btn" class="bg-red-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-700 transition-colors">Supprimer</button>
                     <div>

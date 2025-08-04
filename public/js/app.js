@@ -7,11 +7,40 @@ const loadData = () => {
     const data = localStorage.getItem('budgetAppData');
     if (data) {
         state = JSON.parse(data);
+        migrateState(); // Ensure data structure is up to date
         if (!state.dashboardFilters) {
              state.dashboardFilters = { person: 'all', accounts: [] };
         }
     }
 };
+
+const migrateState = () => {
+    // Add '(Autres)' to subcategories if it doesn't exist
+    if (state.config && state.config.categories) {
+        state.config.categories.forEach(cat => {
+            if (!cat.subcategories.includes('(Autres)')) {
+                cat.subcategories.push('(Autres)');
+            }
+        });
+    }
+};
+
+// #region Config Propagation
+// No longer needed, the logic is handled by the UI layer
+// #endregion
+
+const isCategoryUsed = (categoryName) => {
+    const category = state.config.categories.find(c => c.name === categoryName);
+    if (!category) return false;
+
+    const subcategories = category.subcategories;
+    const isUsedInTransactions = state.transactions.some(t => t.category === categoryName);
+    const isUsedInBudgets = Object.values(state.budgets).flat().some(b => subcategories.includes(b.subcategory));
+
+    return isUsedInTransactions || isUsedInBudgets;
+};
+
+// #endregion
 
 // #region Event Listeners
 document.addEventListener('DOMContentLoaded', () => {
@@ -19,8 +48,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     loadData();
     renderAll();
+    // Populate original form
     populateFormDropdowns('trans');
     document.getElementById('trans-date').valueAsDate = new Date();
+    // Populate transfer form
+    populateTransferForm();
+    document.getElementById('transfer-date').valueAsDate = new Date();
 
 
     document.getElementById('main-nav')?.addEventListener('click', (e) => {
@@ -35,9 +68,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const categoryName = document.getElementById('trans-category').value;
         const category = state.config.categories.find(c => c.name === categoryName);
         const type = category ? category.type : '';
-
-        const fromAccountField = document.getElementById('trans-from-account');
-        const toAccountField = document.getElementById('trans-to-account');
+        const isTransfer = type === 'Virements Internes';
 
         const newTransaction = {
             id: Date.now(),
@@ -46,16 +77,21 @@ document.addEventListener('DOMContentLoaded', () => {
             amount: parseFloat(document.getElementById('trans-amount').value),
             category: categoryName,
             subcategory: document.getElementById('trans-subcategory').value,
-            fromAccount: fromAccountField.disabled ? 'Externe' : fromAccountField.value,
-            toAccount: toAccountField.disabled ? 'Externe' : toAccountField.value,
-            author: document.getElementById('trans-author').value,
-            repartition: document.getElementById('trans-repartition').value,
+            fromAccount: document.getElementById('trans-from-account').value,
+            toAccount: document.getElementById('trans-to-account').value,
+            author: isTransfer ? 'N/A' : document.getElementById('trans-author').value,
+            repartition: isTransfer ? 'EGAL' : document.getElementById('trans-repartition').value,
         };
 
         if (!newTransaction.subcategory) {
             showModal("Veuillez sélectionner une sous-catégorie valide.", [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
             return;
         }
+        if (isTransfer && newTransaction.fromAccount === newTransaction.toAccount) {
+            showModal("Un virement doit s'effectuer entre deux comptes différents.", [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
+            return;
+        }
+
         state.transactions.push(newTransaction);
         e.target.reset();
         document.getElementById('trans-date').valueAsDate = new Date();
@@ -110,7 +146,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } else if (e.target.matches('#create-empty-budget-btn')) {
             const month = state.currentMonth;
             state.budgets[month] = [];
-            state.planningLocked[month] = false;
+            state.planningLocked[month] = true;
             renderPlanning(month);
             saveData();
         } else if (e.target.matches('#prefill-budget-btn')) {
@@ -126,7 +162,7 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 showModal("Aucun budget trouvé pour le mois précédent.", [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
             }
-            state.planningLocked[month] = false;
+            state.planningLocked[month] = true;
             renderPlanning(month);
             saveData();
         } else if (e.target.closest('.add-unbudgeted-item')) {
@@ -150,6 +186,78 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    saveData();
+        renderAll();
+    });
+
+    document.getElementById('add-transaction-form-alt')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const categoryName = document.getElementById('trans-category-alt').value;
+        const category = state.config.categories.find(c => c.name === categoryName);
+        const type = category ? category.type : '';
+        const isTransfer = type === 'Virement';
+
+        const newTransaction = {
+            id: Date.now(),
+            date: document.getElementById('trans-date-alt').value,
+            description: document.getElementById('trans-desc-alt').value,
+            amount: parseFloat(document.getElementById('trans-amount-alt').value),
+            category: categoryName,
+            subcategory: document.getElementById('trans-subcategory-alt').value,
+            fromAccount: document.getElementById('trans-from-account-alt').value,
+            toAccount: document.getElementById('trans-to-account-alt').value,
+            author: isTransfer ? 'N/A' : document.getElementById('trans-author-alt').value,
+            repartition: isTransfer ? 'EGAL' : document.getElementById('trans-repartition-alt').value,
+        };
+
+        if (!newTransaction.subcategory) {
+            showModal("Veuillez sélectionner une sous-catégorie valide.", [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
+            return;
+        }
+        if (isTransfer && newTransaction.fromAccount === newTransaction.toAccount) {
+            showModal("Un virement doit s'effectuer entre deux comptes différents.", [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
+            return;
+        }
+
+        state.transactions.push(newTransaction);
+        e.target.reset();
+        document.getElementById('trans-date-alt').valueAsDate = new Date();
+        populateFormDropdowns('trans-alt');
+        saveData();
+        renderAll();
+    });
+
+    document.getElementById('add-transfer-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fromAccountName = document.getElementById('transfer-from-account').value;
+        const fromAccountConfig = state.config.accounts.find(a => a.name === fromAccountName);
+
+        const newTransfer = {
+            id: Date.now(),
+            date: document.getElementById('transfer-date').value,
+            description: document.getElementById('transfer-desc').value,
+            amount: parseFloat(document.getElementById('transfer-amount').value),
+            category: 'Virements Internes',
+            subcategory: 'Virement', // Default subcategory for transfers
+            fromAccount: fromAccountName,
+            toAccount: document.getElementById('transfer-to-account').value,
+            author: document.getElementById('transfer-author').value,
+            repartition: fromAccountConfig?.repartition || 'EGAL',
+        };
+
+        if (newTransfer.fromAccount === newTransfer.toAccount) {
+            showModal("Un virement doit s'effectuer entre deux comptes différents.", [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
+            return;
+        }
+
+        state.transactions.push(newTransfer);
+        e.target.reset();
+        document.getElementById('transfer-date').valueAsDate = new Date();
+        populateTransferForm(); // Use a dedicated populator
+        saveData();
+        renderAll();
+    });
+
     document.getElementById('planning-lock-btn')?.addEventListener('click', () => {
         const month = state.currentMonth;
         state.planningLocked[month] = !state.planningLocked[month];
@@ -168,6 +276,9 @@ document.addEventListener('DOMContentLoaded', () => {
         e.preventDefault();
         const id = parseInt(document.getElementById('edit-trans-id').value);
         const transaction = state.transactions.find(t => t.id === id);
+        const category = state.config.categories.find(c => c.name === document.getElementById('edit-trans-category').value);
+        const isTransfer = category && category.type === 'Virement';
+
         if (transaction) {
             transaction.date = document.getElementById('edit-trans-date').value;
             transaction.description = document.getElementById('edit-trans-desc').value;
@@ -176,8 +287,8 @@ document.addEventListener('DOMContentLoaded', () => {
             transaction.subcategory = document.getElementById('edit-trans-subcategory').value;
             transaction.fromAccount = document.getElementById('edit-trans-from-account').value;
             transaction.toAccount = document.getElementById('edit-trans-to-account').value;
-            transaction.author = document.getElementById('edit-trans-author').value;
-            transaction.repartition = document.getElementById('edit-trans-repartition').value;
+            transaction.author = isTransfer ? 'N/A' : document.getElementById('edit-trans-author').value;
+            transaction.repartition = isTransfer ? 'EGAL' : document.getElementById('edit-trans-repartition').value;
         }
         saveData();
         renderAll();
@@ -198,93 +309,102 @@ document.addEventListener('DOMContentLoaded', () => {
         ]);
     });
 
-    document.getElementById('add-transfer-form')?.addEventListener('submit', e => {
-        e.preventDefault();
-        const newTransfer = {
-            id: Date.now(),
-            date: document.getElementById('transfer-date').value,
-            description: document.getElementById('transfer-desc').value,
-            amount: parseFloat(document.getElementById('transfer-amount').value),
-            category: 'Virements Internes',
-            subcategory: document.getElementById('transfer-subcategory').value,
-            fromAccount: document.getElementById('transfer-from-account').value,
-            toAccount: document.getElementById('transfer-to-account').value,
-            author: 'N/A', // Author is not relevant for internal transfers
-            repartition: 'EGAL' // Default repartition for transfers
-        };
-        state.transactions.push(newTransfer);
-        e.target.reset();
-        document.getElementById('transfer-date').valueAsDate = new Date();
+    // --- CONFIG SAVE LISTENERS ---
+    document.getElementById('save-config-people-btn')?.addEventListener('click', () => {
+        state.config.people = [
+            document.getElementById('person1-name').value,
+            document.getElementById('person2-name').value
+        ];
+        // No data propagation needed anymore. The UI will handle the name display.
         saveData();
-        renderAll();
+        renderAll(); // Refresh the entire UI to display new names
+        showModal("Noms sauvegardés !", [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
     });
 
-    document.getElementById('transfers-table-body')?.addEventListener('click', (e) => {
-        const row = e.target.closest('.transfer-row');
-        if (row) {
-            openEditTransferModal(parseInt(row.dataset.id));
-        }
-    });
-
-     document.getElementById('edit-transfer-form')?.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const id = parseInt(document.getElementById('edit-transfer-id').value);
-        const transfer = state.transactions.find(t => t.id === id);
-        if (transfer) {
-            transfer.date = document.getElementById('edit-transfer-date').value;
-            transfer.description = document.getElementById('edit-transfer-desc').value;
-            transfer.amount = parseFloat(document.getElementById('edit-transfer-amount').value);
-            transfer.subcategory = document.getElementById('edit-transfer-subcategory').value;
-            transfer.fromAccount = document.getElementById('edit-transfer-from-account').value;
-            transfer.toAccount = document.getElementById('edit-transfer-to-account').value;
-        }
-        saveData();
-        renderAll();
-        closeEditTransferModal();
-    });
-
-    document.getElementById('cancel-edit-transfer-btn')?.addEventListener('click', closeEditTransferModal);
-    document.getElementById('delete-transfer-btn')?.addEventListener('click', () => {
-        const id = parseInt(document.getElementById('edit-transfer-id').value);
-        showModal("Êtes-vous sûr de vouloir supprimer ce virement ?", [
-            { text: 'Annuler', class: 'bg-slate-200 text-slate-800 font-bold py-2 px-4 rounded-lg' },
-            { text: 'Supprimer', class: 'bg-red-600 text-white font-bold py-2 px-4 rounded-lg', callback: () => {
-                state.transactions = state.transactions.filter(t => t.id !== id);
-                saveData();
-                renderAll();
-                closeEditTransferModal();
-            }}
-        ]);
-    });
-
-    document.getElementById('save-config-btn')?.addEventListener('click', () => {
-        state.config.people[0] = document.getElementById('person1-name').value;
-        state.config.people[1] = document.getElementById('person2-name').value;
-
+    document.getElementById('save-config-accounts-btn')?.addEventListener('click', () => {
+        const oldAccounts = JSON.parse(JSON.stringify(state.config.accounts));
         const newAccounts = [];
-        document.querySelectorAll('.config-account-name').forEach(input => {
-            const index = input.dataset.index;
+        let error = false;
+
+        document.querySelectorAll('.config-account-name').forEach((input, index) => {
             const repartition = document.querySelector(`.config-account-repartition[data-index="${index}"]`).value;
             newAccounts.push({ name: input.value, repartition: repartition });
-        });
-        state.config.accounts = newAccounts;
 
+            const oldAccount = oldAccounts[index];
+            if (oldAccount && oldAccount.repartition !== repartition) {
+                const isUsed = state.transactions.some(t => t.fromAccount === oldAccount.name || t.toAccount === oldAccount.name);
+                if (isUsed) {
+                    showModal(`Impossible de modifier la répartition du compte "${oldAccount.name}" car il est utilisé.`, [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
+                    error = true;
+                }
+            }
+        });
+
+        if (error) {
+            renderConfig(); // Re-render to show original values
+            return;
+        }
+
+        propagateAccountNameChanges(oldAccounts, newAccounts);
+        state.config.accounts = newAccounts;
+        saveData();
+        renderAll();
+        showModal("Comptes sauvegardés !", [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
+    });
+
+    document.getElementById('save-config-categories-btn')?.addEventListener('click', () => {
+        const oldCategories = JSON.parse(JSON.stringify(state.config.categories));
         const newCategories = [];
-        document.querySelectorAll('.config-category-name').forEach(input => {
-            const index = input.dataset.index;
+        let error = false;
+
+        document.querySelectorAll('.config-category-name').forEach((input, index) => {
             const type = document.querySelector(`.config-category-type[data-index="${index}"]`).value;
             const subcategoryInputs = document.querySelectorAll(`div[data-cat-index="${index}"] .config-subcategory-name`);
             const subcategories = Array.from(subcategoryInputs).map(scInput => scInput.value).filter(sc => sc.trim() !== '');
             newCategories.push({ name: input.value, type: type, subcategories: subcategories });
+
+            const oldCategory = oldCategories[index];
+            if (oldCategory && oldCategory.type !== type) {
+                if (isCategoryUsed(oldCategory.name)) {
+                    showModal(`Impossible de modifier le type de la catégorie "${oldCategory.name}" car elle est utilisée.`, [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
+                    error = true;
+                }
+            }
         });
+
+        if (error) {
+            renderConfig(); // Re-render to show original values
+            return;
+        }
+
+        propagateCategoryNameChanges(oldCategories, newCategories);
+        propagateSubCategoryNameChanges(oldCategories, newCategories);
         state.config.categories = newCategories;
-
-        // Update repartition modes with new names
-        state.config.repartitionModes = ['PRORATA', 'EGAL', `Personnel (${state.config.people[0]})`, `Personnel (${state.config.people[1]})`];
-
         saveData();
         renderAll();
-        showModal("Configuration sauvegardée !", [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
+        showModal("Catégories sauvegardées !", [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
+    });
+
+
+    document.getElementById('config-accounts-container')?.addEventListener('click', e => {
+        if (e.target.matches('.delete-account-btn')) {
+            const accountName = e.target.dataset.accountName;
+            const isUsed = state.transactions.some(t => t.fromAccount === accountName || t.toAccount === accountName);
+
+            if (isUsed) {
+                showModal(`Le compte "${accountName}" est utilisé dans des transactions et ne peut pas être supprimé.`, [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
+                return;
+            }
+
+            showModal(`Êtes-vous sûr de vouloir supprimer le compte "${accountName}" ?`, [
+                { text: 'Annuler', class: 'bg-slate-200 text-slate-800 font-bold py-2 px-4 rounded-lg' },
+                { text: 'Supprimer', class: 'bg-red-600 text-white font-bold py-2 px-4 rounded-lg', callback: () => {
+                    state.config.accounts = state.config.accounts.filter(acc => acc.name !== accountName);
+                    saveData();
+                    renderConfig();
+                }}
+            ]);
+        }
     });
 
     document.getElementById('add-account-btn')?.addEventListener('click', () => {
@@ -293,7 +413,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.getElementById('add-category-btn')?.addEventListener('click', () => {
-        state.config.categories.push({ name: 'Nouvelle Catégorie', type: 'Dépenses Variables', subcategories: ['Nouvelle sous-catégorie'] });
+        state.config.categories.push({ name: 'Nouvelle Catégorie', type: 'Dépenses Variables', subcategories: ['Nouvelle sous-catégorie', '(Autres)'] });
         renderConfig();
     });
 
@@ -305,12 +425,62 @@ document.addEventListener('DOMContentLoaded', () => {
             renderConfig();
         }
     });
-     document.getElementById('config-categories-container')?.addEventListener('click', e => {
+
+    document.getElementById('config-categories-container')?.addEventListener('click', e => {
         if (e.target.matches('.delete-subcategory-btn')) {
             const catIndex = e.target.closest('[data-cat-index]').dataset.catIndex;
-            const subcatIndex = e.target.closest('.flex').querySelector('.config-subcategory-name').dataset.subcatIndex;
-            state.config.categories[catIndex].subcategories.splice(subcatIndex, 1);
-            renderConfig();
+            const subcatName = e.target.closest('.flex').querySelector('.config-subcategory-name').value;
+
+            if (subcatName === '(Autres)') return;
+
+            const isUsedInTransactions = state.transactions.some(t => t.subcategory === subcatName);
+            const isUsedInBudgets = Object.values(state.budgets).flat().some(b => b.subcategory === subcatName);
+
+            if (isUsedInTransactions || isUsedInBudgets) {
+                showModal(`Voulez-vous vraiment supprimer la sous-catégorie "${subcatName}" ? Toutes les transactions et budgets associés seront déplacés vers "(Autres)".`, [
+                    { text: 'Annuler', class: 'bg-slate-200 text-slate-800 font-bold py-2 px-4 rounded-lg' },
+                    { text: 'Confirmer', class: 'bg-red-600 text-white font-bold py-2 px-4 rounded-lg', callback: () => {
+                        // Move data to '(Autres)'
+                        state.transactions.forEach(t => {
+                            if (t.subcategory === subcatName) {
+                                t.subcategory = '(Autres)';
+                            }
+                        });
+                        Object.values(state.budgets).forEach(monthBudget => {
+                            monthBudget.forEach(item => {
+                                if (item.subcategory === subcatName) {
+                                    item.subcategory = '(Autres)';
+                                }
+                            });
+                        });
+
+                        // Delete subcategory
+                        state.config.categories[catIndex].subcategories = state.config.categories[catIndex].subcategories.filter(sc => sc !== subcatName);
+                        saveData();
+                        renderConfig();
+                    }}
+                ]);
+            } else {
+                // Not used, just delete it
+                state.config.categories[catIndex].subcategories = state.config.categories[catIndex].subcategories.filter(sc => sc !== subcatName);
+                saveData();
+                renderConfig();
+            }
+        } else if (e.target.matches('.delete-category-btn')) {
+            const categoryName = e.target.dataset.categoryName;
+            if (isCategoryUsed(categoryName)) {
+                showModal(`La catégorie "${categoryName}" est utilisée et ne peut pas être supprimée.`, [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
+                return;
+            }
+
+            showModal(`Êtes-vous sûr de vouloir supprimer la catégorie "${categoryName}" ?`, [
+                { text: 'Annuler', class: 'bg-slate-200 text-slate-800 font-bold py-2 px-4 rounded-lg' },
+                { text: 'Supprimer', class: 'bg-red-600 text-white font-bold py-2 px-4 rounded-lg', callback: () => {
+                    state.config.categories = state.config.categories.filter(c => c.name !== categoryName);
+                    saveData();
+                    renderConfig();
+                }}
+            ]);
         }
     });
 
@@ -342,5 +512,4 @@ document.addEventListener('DOMContentLoaded', () => {
             renderDashboard();
         }
     });
-});
-// #endregion
+;

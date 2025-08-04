@@ -278,33 +278,46 @@ const renderTransactions = (month) => {
     const tbody = document.getElementById('transactions-table-body');
     if (!tbody) return;
     tbody.innerHTML = '';
+
+    // Get all transactions for the month, including transfers
     state.transactions
         .filter(t => getMonthYear(new Date(t.date)) === month)
         .sort((a, b) => new Date(b.date) - new Date(a.date))
         .forEach(t => {
             const row = document.createElement('tr');
             const catInfo = state.config.categories.find(c => c.name === t.category);
-            const type = catInfo ? catInfo.type : '';
+            const type = catInfo ? catInfo.type : 'Virement'; // Default to Virement if not found
 
-            let amountColor = 'text-slate-700';
-
+            // New Coloring Rule: Only color Revenues and Virements
+            let amountColor = 'text-slate-800';
             if (type === 'Revenus') {
                 amountColor = `text-[${COLORS.REVENUS}]`;
-            } else if (type === 'Virement') {
+            } else if (type === 'Virement') { // Corrected from 'Virements Internes'
                 amountColor = `text-[${COLORS.VIREMENT}]`;
-            } else { // Expense
-                amountColor = `text-[${getTypeColor(type)}]`;
             }
 
-            row.className = 'border-b border-slate-100 hover:bg-slate-50 transaction-row';
+            // New "Flux" Column Logic
+            const fromAccountHTML = t.fromAccount === 'Externe' ? `<span class="text-slate-500">${t.fromAccount}</span>` : `<strong>${t.fromAccount}</strong>`;
+            const toAccountHTML = t.toAccount === 'Externe' ? `<span class="text-slate-500">${t.toAccount}</span>` : `<strong>${t.toAccount}</strong>`;
+            const fluxHTML = `${fromAccountHTML} <span class="text-sky-600 font-sans">→</span> ${toAccountHTML}`;
+
+            // New "Imputation" Column Logic
+            const repartitionTag = t.category !== 'Virements Internes' 
+                ? `<span class="ml-2 px-2 py-1 text-xs font-semibold rounded-full bg-slate-200 text-slate-700">${getRepartitionLabel(t.repartition)}</span>`
+                : '';
+            const imputationHTML = t.author !== 'N/A' ? `Par <strong>${t.author}</strong>${repartitionTag}` : `<span class="text-slate-500">-</span>`;
+
+            row.className = 'border-b border-slate-100 hover:bg-slate-50 transaction-row cursor-pointer';
             row.dataset.id = t.id;
             row.innerHTML = `
-                <td class="p-2">${new Date(t.date).toLocaleDateString('fr-FR')}</td>
-                <td class="p-2">${t.description} <span class="text-slate-400 text-xs">(${t.subcategory})</span></td>
-                <td class="p-2">${t.fromAccount}</td>
-                <td class="p-2">${t.toAccount}</td>
-                <td class="p-2 text-right font-semibold ${amountColor}">${formatCurrency(t.amount)}</td>
-                <td class="p-2 text-slate-400">${t.author}</td>
+                <td class="p-3 text-sm text-slate-500">${new Date(t.date).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}</td>
+                <td class="p-3">
+                    <div>${t.description}</div>
+                    <div class="text-xs text-slate-500">${t.category} (${t.subcategory})</div>
+                </td>
+                <td class="p-3 text-sm">${fluxHTML}</td>
+                <td class="p-3 text-sm">${imputationHTML}</td>
+                <td class="p-3 text-right font-semibold ${amountColor}">${formatCurrency(t.amount)}</td>
             `;
             tbody.appendChild(row);
         });
@@ -317,7 +330,7 @@ const renderPlanning = (month) => {
     if (!container) return;
 
     const budgetItems = state.budgets[month];
-    const isLocked = state.planningLocked[month] ?? (budgetItems === undefined);
+    const isLocked = state.planningLocked[month] ?? true;
 
     const lockBtnContainer = document.getElementById('planning-lock-btn-container');
     if (lockBtnContainer) {
@@ -356,9 +369,6 @@ const renderEditablePlanningView = (container, budgetItems, isLocked) => {
                 <p class="mb-4">Aucun budget défini pour ce mois.</p>
                 <button id="create-empty-budget-btn" class="bg-lime-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-lime-800 transition-colors">
                     Commencer la planification
-                </button>
-                 <button id="prefill-budget-btn" class="bg-sky-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-sky-700 transition-colors ml-4">
-                    Copier le mois précédent
                 </button>
             </div>
         `;
@@ -405,10 +415,11 @@ const renderEditablePlanningView = (container, budgetItems, isLocked) => {
                         <tbody>`;
 
                 itemsForCategory.forEach(item => {
+                    const isRevenue = type === 'Revenus';
                     categoryTableHtml += `<tr class="border-b border-slate-100 group" data-id="${item.id}">
                         <td class="p-2"><input type="text" class="w-full p-1 border rounded-md budget-item-desc" value="${item.description}" placeholder="Description (optionnel)" ${isLocked ? 'disabled' : ''}></td>
                         <td class="p-2"><select class="w-full p-1 border rounded-md bg-slate-50 budget-item-subcategory" ${isLocked ? 'disabled' : ''}>${cat.subcategories.map(sc => `<option value="${sc}" ${sc === item.subcategory ? 'selected' : ''}>${sc}</option>`).join('')}</select></td>
-                        <td class="p-2"><select class="w-full p-1 border rounded-md bg-slate-50 budget-item-repartition" ${isLocked ? 'disabled' : ''}>${getRepartitionOptionsHTML(item.repartition)}</select></td>
+                        <td class="p-2"><select class="w-full p-1 border rounded-md bg-slate-50 budget-item-repartition" ${isLocked ? 'disabled' : ''}>${getRepartitionOptionsHTML(item.repartition, isRevenue)}</select></td>
                         <td class="p-2 relative">
                             <input type="number" step="0.01" class="w-full p-1 border rounded-md text-right budget-item-amount" value="${item.amount}" ${isLocked ? 'disabled' : ''}>
                             ${isLocked ? '' : '<button class="delete-budget-item absolute -right-2 top-1 text-red-400 hover:text-red-600 text-lg font-bold opacity-0 group-hover:opacity-100 transition-opacity">&times;</button>'}
@@ -449,14 +460,23 @@ const renderEditablePlanningView = (container, budgetItems, isLocked) => {
 
 const getRepartitionLabel = (repString) => {
     if (!repString) return '';
-    const p1Name = state.config.people[0];
-    const p2Name = state.config.people[1];
-    return repString.replace('Personne 1', p1Name).replace('Personne 2', p2Name);
+    if (repString === 'Personnel P1') {
+        return `Personnel (${state.config.people[0]})`;
+    }
+    if (repString === 'Personnel P2') {
+        return `Personnel (${state.config.people[1]})`;
+    }
+    return repString; // For 'PRORATA', 'EGAL'
 };
 
-const getRepartitionOptionsHTML = (selectedValue) => {
-    return state.config.repartitionModes.map(m => {
-        return `<option value="${m}" ${m === selectedValue ? 'selected' : ''}>${getRepartitionLabel(m)}</option>`;
+const getRepartitionOptionsHTML = (selectedValue, isRevenue = false) => {
+    // The internal values are always 'Personnel P1', 'Personnel P2', etc.
+    const internalModes = ['PRORATA', 'EGAL', 'Personnel P1', 'Personnel P2'];
+    let modesToUse = isRevenue ? internalModes.filter(m => m !== 'PRORATA') : internalModes;
+
+    return modesToUse.map(mode => {
+        // The displayed text is translated by getRepartitionLabel
+        return `<option value="${mode}" ${mode === selectedValue ? 'selected' : ''}>${getRepartitionLabel(mode)}</option>`;
     }).join('');
 };
 
@@ -464,6 +484,8 @@ const updateBudgetRemaining = (month) => {
     const container = document.getElementById('budget-remaining-container');
     if (!container) return;
     const budgetItems = state.budgets[month] || [];
+    const p1Name = state.config.people[0];
+    const p2Name = state.config.people[1];
 
     let totalIncome = 0;
     let totalExpenses = 0;
@@ -472,21 +494,20 @@ const updateBudgetRemaining = (month) => {
     let p1ShareOfExpenses = 0;
     let p2ShareOfExpenses = 0;
 
+    // First pass: calculate total planned income for each person to determine prorata
     budgetItems.forEach(item => {
         const amount = parseFloat(item.amount || 0);
         const category = state.config.categories.find(c => c.subcategories.includes(item.subcategory));
-        if (!category || category.type === 'Virement') return;
+        if (!category || category.type !== 'Revenus') return;
 
-        if (category.type === 'Revenus') {
-            totalIncome += amount;
-            if (item.repartition === `Personnel (Personne 1)`) p1PlannedIncome += amount;
-            else if (item.repartition === `Personnel (Personne 2)`) p2PlannedIncome += amount;
-            else {
-                p1PlannedIncome += amount / 2;
-                p2PlannedIncome += amount / 2;
-            }
-        } else {
-            totalExpenses += amount;
+        totalIncome += amount;
+        if (item.repartition === 'Personnel P1') {
+            p1PlannedIncome += amount;
+        } else if (item.repartition === 'Personnel P2') {
+            p2PlannedIncome += amount;
+        } else if (item.repartition === 'EGAL') {
+            p1PlannedIncome += amount / 2;
+            p2PlannedIncome += amount / 2;
         }
     });
 
@@ -494,14 +515,19 @@ const updateBudgetRemaining = (month) => {
     const p1Prorata = totalPlannedIncome > 0 ? p1PlannedIncome / totalPlannedIncome : 0.5;
     const p2Prorata = totalPlannedIncome > 0 ? p2PlannedIncome / totalPlannedIncome : 0.5;
 
+    // Second pass: calculate total expenses and each person's share
     budgetItems.forEach(item => {
          const amount = parseFloat(item.amount || 0);
          const category = state.config.categories.find(c => c.subcategories.includes(item.subcategory));
          if (!category || category.type === 'Revenus' || category.type === 'Virement') return;
 
-         if (item.repartition === `Personnel (Personne 1)`) p1ShareOfExpenses += amount;
-         else if (item.repartition === `Personnel (Personne 2)`) p2ShareOfExpenses += amount;
-         else if (item.repartition === 'EGAL') {
+         totalExpenses += amount;
+
+         if (item.repartition === 'Personnel P1') {
+             p1ShareOfExpenses += amount;
+         } else if (item.repartition === 'Personnel P2') {
+             p2ShareOfExpenses += amount;
+         } else if (item.repartition === 'EGAL') {
              p1ShareOfExpenses += amount / 2;
              p2ShareOfExpenses += amount / 2;
          } else if (item.repartition === 'PRORATA') {
@@ -513,9 +539,6 @@ const updateBudgetRemaining = (month) => {
     const remaining = roundToCent(totalIncome - totalExpenses);
     const p1Remaining = roundToCent(p1PlannedIncome - p1ShareOfExpenses);
     const p2Remaining = roundToCent(p2PlannedIncome - p2ShareOfExpenses);
-
-    const p1Name = state.config.people[0];
-    const p2Name = state.config.people[1];
 
     container.innerHTML = `
         <div class="p-3 bg-slate-100 rounded-lg text-center">
@@ -540,30 +563,38 @@ const renderInitialPayments = (month) => {
     const container = document.getElementById('initial-payments-details');
     if (!container) return;
     const budgetItems = state.budgets[month] || [];
-    const p1Name = state.config.people[0];
-    const p2Name = state.config.people[1];
 
-    let planned = { incomeP1: 0, incomeP2: 0 };
+    let p1PlannedIncome = 0;
+    let p2PlannedIncome = 0;
     let fundingNeeded = { EGAL: 0, PRORATA: 0 };
 
+    // First pass: Calculate prorata based on planned income
     budgetItems.forEach(item => {
         const category = state.config.categories.find(c => c.subcategories.includes(item.subcategory));
-        if (!category || category.type === 'Virement') return;
-        const amount = parseFloat(item.amount || 0);
-
-        if (category.type === 'Revenus') {
-             if (item.repartition === `Personnel (Personne 1)`) planned.incomeP1 += amount;
-             else if (item.repartition === `Personnel (Personne 2)`) planned.incomeP2 += amount;
-             else { planned.incomeP1 += amount / 2; planned.incomeP2 += amount / 2; }
-        } else {
-            if (item.repartition === 'EGAL') fundingNeeded.EGAL += amount;
-            else if (item.repartition === 'PRORATA') fundingNeeded.PRORATA += amount;
+        if (category && category.type === 'Revenus') {
+            const amount = parseFloat(item.amount || 0);
+            if (item.repartition === 'Personnel P1') p1PlannedIncome += amount;
+            else if (item.repartition === 'Personnel P2') p2PlannedIncome += amount;
+            else if (item.repartition === 'EGAL') {
+                p1PlannedIncome += amount / 2;
+                p2PlannedIncome += amount / 2;
+            }
         }
     });
 
-    const totalPlannedIncome = planned.incomeP1 + planned.incomeP2;
-    const prorataShareP1 = totalPlannedIncome > 0 ? planned.incomeP1 / totalPlannedIncome : 0.5;
-    const prorataShareP2 = totalPlannedIncome > 0 ? planned.incomeP2 / totalPlannedIncome : 0.5;
+    const totalPlannedIncome = p1PlannedIncome + p2PlannedIncome;
+    const prorataShareP1 = totalPlannedIncome > 0 ? p1PlannedIncome / totalPlannedIncome : 0.5;
+    const prorataShareP2 = 1 - prorataShareP1;
+
+    // Second pass: Determine funding needed for common pots
+    budgetItems.forEach(item => {
+        const category = state.config.categories.find(c => c.subcategories.includes(item.subcategory));
+        if (!category || category.type === 'Revenus' || category.type === 'Virement') return;
+        const amount = parseFloat(item.amount || 0);
+
+        if (item.repartition === 'EGAL') fundingNeeded.EGAL += amount;
+        else if (item.repartition === 'PRORATA') fundingNeeded.PRORATA += amount;
+    });
 
     const p1ContributionEgal = roundToCent(fundingNeeded.EGAL / 2);
     const p2ContributionEgal = roundToCent(fundingNeeded.EGAL / 2);
@@ -571,10 +602,10 @@ const renderInitialPayments = (month) => {
     const p2ContributionProrata = roundToCent(fundingNeeded.PRORATA * prorataShareP2);
 
     const transfers = [];
-    if (p1ContributionEgal > 0) transfers.push({ from: `Personnel (${p1Name})`, to: 'EGAL', amount: p1ContributionEgal });
-    if (p2ContributionEgal > 0) transfers.push({ from: `Personnel (${p2Name})`, to: 'EGAL', amount: p2ContributionEgal });
-    if (p1ContributionProrata > 0) transfers.push({ from: `Personnel (${p1Name})`, to: 'PRORATA', amount: p1ContributionProrata });
-    if (p2ContributionProrata > 0) transfers.push({ from: `Personnel (${p2Name})`, to: 'PRORATA', amount: p2ContributionProrata });
+    if (p1ContributionEgal > 0) transfers.push({ from: getRepartitionLabel('Personnel P1'), to: 'EGAL', amount: p1ContributionEgal });
+    if (p2ContributionEgal > 0) transfers.push({ from: getRepartitionLabel('Personnel P2'), to: 'EGAL', amount: p2ContributionEgal });
+    if (p1ContributionProrata > 0) transfers.push({ from: getRepartitionLabel('Personnel P1'), to: 'PRORATA', amount: p1ContributionProrata });
+    if (p2ContributionProrata > 0) transfers.push({ from: getRepartitionLabel('Personnel P2'), to: 'PRORATA', amount: p2ContributionProrata });
 
     if (transfers.length === 0) {
         container.innerHTML = `<p class="text-center text-slate-400">Aucun versement commun nécessaire.</p>`;
@@ -654,45 +685,60 @@ const renderPlanningSummaryDashboard = (month) => {
 
 // #region Accounts
 const renderAccountsView = () => {
-    // Populate transfer form dropdowns
-    const subcatSelect = document.getElementById('transfer-subcategory');
-    const fromSelect = document.getElementById('transfer-from-account');
-    const toSelect = document.getElementById('transfer-to-account');
-
-    if (subcatSelect && fromSelect && toSelect) {
-        const transferCategory = state.config.categories.find(c => c.type === 'Virement');
-        subcatSelect.innerHTML = transferCategory.subcategories.map(sc => `<option value="${sc}">${sc}</option>`).join('');
-
-        const accountOptions = state.config.accounts.map(a => `<option value="${a.name}">${a.name}</option>`).join('');
-        fromSelect.innerHTML = accountOptions;
-        toSelect.innerHTML = accountOptions;
-    }
-
-    // Render tables
-    renderTransfersTable(state.transactions);
+    // This view now renders both the transfers table and the rebalancing part.
+    renderTransfersTable();
     renderAnnualRebalancing(state.transactions);
 };
 
-const renderTransfersTable = (transactions) => {
-    const transfersTbody = document.getElementById('transfers-table-body');
-    if (!transfersTbody) return;
-    transfersTbody.innerHTML = '';
-    transactions
-        .filter(t => state.config.categories.find(c => c.name === t.category)?.type === 'Virement')
-        .sort((a,b) => new Date(b.date) - new Date(a.date))
+const renderTransfersTable = () => {
+    const tbody = document.getElementById('transfers-table-body');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    // Get all transfer transactions
+    state.transactions
+        .filter(t => {
+            const catInfo = state.config.categories.find(c => c.name === t.category);
+            return catInfo && catInfo.type === 'Virement';
+        })
+        .sort((a, b) => new Date(b.date) - new Date(a.date))
         .forEach(t => {
             const row = document.createElement('tr');
-            row.className = 'border-b border-slate-100 hover:bg-slate-50 transfer-row';
+            const amountColor = `text-[${COLORS.VIREMENT}]`;
+
+            const fromAccountHTML = `<strong>${t.fromAccount}</strong>`;
+            const toAccountHTML = `<strong>${t.toAccount}</strong>`;
+            const fluxHTML = `${fromAccountHTML} <span class="text-sky-600 font-sans">→</span> ${toAccountHTML}`;
+            const imputationHTML = `Par <strong>${t.author}</strong>`;
+
+            row.className = 'border-b border-slate-100 hover:bg-slate-50 transaction-row cursor-pointer';
             row.dataset.id = t.id;
             row.innerHTML = `
-                <td class="p-2">${new Date(t.date).toLocaleDateString('fr-FR')}</td>
-                <td class="p-2">${t.description} <span class="text-slate-400 text-xs">(${t.subcategory})</span></td>
-                <td class="p-2">${t.fromAccount}</td>
-                <td class="p-2">${t.toAccount}</td>
-                <td class="p-2 text-right font-semibold" style="color: ${COLORS.VIREMENT};">${formatCurrency(t.amount)}</td>
+                <td class="p-3 text-sm text-slate-500">${new Date(t.date).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}</td>
+                <td class="p-3">
+                    <div>${t.description}</div>
+                    <div class="text-xs text-slate-500">${t.category} (${t.subcategory})</div>
+                </td>
+                <td class="p-3 text-sm">${fluxHTML}</td>
+                <td class="p-3 text-sm">${imputationHTML}</td>
+                <td class="p-3 text-right font-semibold ${amountColor}">${formatCurrency(t.amount)}</td>
             `;
-            transfersTbody.appendChild(row);
-    });
+            tbody.appendChild(row);
+        });
+};
+
+const populateTransferForm = () => {
+    const fromSelect = document.getElementById('transfer-from-account');
+    const toSelect = document.getElementById('transfer-to-account');
+    const authorSelect = document.getElementById('transfer-author');
+
+    if (!fromSelect || !toSelect || !authorSelect) return;
+
+    const accountOptions = state.config.accounts.map(a => `<option value="${a.name}">${a.name}</option>`).join('');
+    fromSelect.innerHTML = accountOptions;
+    toSelect.innerHTML = accountOptions;
+
+    authorSelect.innerHTML = state.config.people.map(p => `<option value="${p}">${p}</option>`).join('');
 };
 
 const calculateActualAccountBalances = (transactions) => {
@@ -712,8 +758,7 @@ const renderAnnualRebalancing = (transactions) => {
     const p1Name = state.config.people[0];
     const p2Name = state.config.people[1];
 
-    const actualBalances = calculateActualAccountBalances(transactions);
-
+    // Step 1: Calculate theoretical net worth for each person
     let totalRealIncome = { p1: 0, p2: 0 };
     transactions.filter(t => state.config.categories.find(c => c.name === t.category)?.type === 'Revenus').forEach(t => {
         if (t.author === p1Name) totalRealIncome.p1 += t.amount;
@@ -727,41 +772,42 @@ const renderAnnualRebalancing = (transactions) => {
     let totalRealShare = { p1: 0, p2: 0 };
     transactions.filter(t => !['Revenus', 'Virement'].includes(state.config.categories.find(c => c.name === t.category)?.type)).forEach(t => {
         const rep = t.repartition;
-
-        if (rep === `Personnel (Personne 1)`) totalRealShare.p1 += t.amount;
-        else if (rep === `Personnel (Personne 2)`) totalRealShare.p2 += t.amount;
-        else if (rep === 'EGAL') { totalRealShare.p1 += t.amount / 2; totalRealShare.p2 += t.amount / 2; }
-        else if (rep === 'PRORATA') { totalRealShare.p1 += t.amount * prorataP1; totalRealShare.p2 += t.amount * prorataP2; }
+        const amount = t.amount;
+        if (rep === `Personnel (${p1Name})`) totalRealShare.p1 += amount;
+        else if (rep === `Personnel (${p2Name})`) totalRealShare.p2 += amount;
+        else if (rep === 'EGAL') { totalRealShare.p1 += amount / 2; totalRealShare.p2 += amount / 2; }
+        else if (rep === 'PRORATA') { totalRealShare.p1 += amount * prorataP1; totalRealShare.p2 += amount * prorataP2; }
     });
 
     const netWorth = { p1: roundToCent(totalRealIncome.p1 - totalRealShare.p1), p2: roundToCent(totalRealIncome.p2 - totalRealShare.p2) };
 
-    const targetBalances = {};
-    state.config.accounts.forEach(acc => { targetBalances[acc.name] = 0; });
+    // Step 2 & 3: Define pot targets and calculate actual pot balances
+    const potTarget = {
+        [`Personnel (${p1Name})`]: netWorth.p1,
+        [`Personnel (${p2Name})`]: netWorth.p2,
+        'EGAL': 0,
+        'PRORATA': 0
+    };
 
-    const p1TargetAccount = state.config.accounts.find(a => a.repartition === `Personnel (Personne 1)`)?.name;
-    const p2TargetAccount = state.config.accounts.find(a => a.repartition === `Personnel (Personne 2)`)?.name;
+    const actualAccountBalances = calculateActualAccountBalances(transactions);
+    const potActual = { [`Personnel (${p1Name})`]: 0, [`Personnel (${p2Name})`]: 0, 'EGAL': 0, 'PRORATA': 0 };
 
-    if (p1TargetAccount) targetBalances[p1TargetAccount] = netWorth.p1;
-    if (p2TargetAccount) targetBalances[p2TargetAccount] = netWorth.p2;
-
-    const balanceData = state.config.accounts.map(acc => ({
-        name: acc.name,
-        actual: actualBalances[acc.name] || 0,
-        target: targetBalances[acc.name] || 0,
-        delta: (actualBalances[acc.name] || 0) - (targetBalances[acc.name] || 0)
-    }));
-
-    const deltasByRep = { 'PRORATA': 0, 'EGAL': 0, 'Personnel (Personne 1)': 0, 'Personnel (Personne 2)': 0 };
-    balanceData.forEach(accData => {
-        const accountConfig = state.config.accounts.find(acc => acc.name === accData.name);
-        if (accountConfig && deltasByRep[accountConfig.repartition] !== undefined) {
-            deltasByRep[accountConfig.repartition] += accData.delta;
+    state.config.accounts.forEach(acc => {
+        const balance = actualAccountBalances[acc.name] || 0;
+        if (potActual[acc.repartition] !== undefined) {
+            potActual[acc.repartition] += balance;
         }
     });
 
-    let sources = Object.entries(deltasByRep).filter(([_, delta]) => delta > 0.01).map(([rep, delta]) => ({ name: rep, amount: delta }));
-    let sinks = Object.entries(deltasByRep).filter(([_, delta]) => delta < -0.01).map(([rep, delta]) => ({ name: rep, amount: -delta }));
+    // Step 4: Calculate deltas for each pot
+    const potDeltas = {};
+    Object.keys(potActual).forEach(potName => {
+        potDeltas[potName] = roundToCent(potActual[potName] - (potTarget[potName] || 0));
+    });
+
+    // Step 5: Generate rebalancing transfers
+    let sources = Object.entries(potDeltas).filter(([_, delta]) => delta > 0.01).map(([name, amount]) => ({ name, amount }));
+    let sinks = Object.entries(potDeltas).filter(([_, delta]) => delta < -0.01).map(([name, amount]) => ({ name, amount: -amount }));
     const transfers = [];
 
     while (sinks.length > 0 && sources.length > 0) {
@@ -780,24 +826,25 @@ const renderAnnualRebalancing = (transactions) => {
         if (source.amount < 0.01) sources.shift();
     }
 
+    // Rendering logic
     let html = `
         <div class="overflow-x-auto">
             <table class="w-full text-sm text-left">
-                <thead>
-                    <tr class="border-b">
-                        <th class="p-2 font-semibold">Compte</th>
-                        <th class="p-2 font-semibold text-right">Solde Réel</th>
+                <thead class="text-xs text-slate-500 uppercase bg-slate-50">
+                    <tr>
+                        <th class="p-2 font-semibold">Pot de Répartition</th>
+                        <th class="p-2 font-semibold text-right">Solde Réel Agrégé</th>
                         <th class="p-2 font-semibold text-right">Solde Cible</th>
                         <th class="p-2 font-semibold text-right">Différence</th>
                     </tr>
                 </thead>
                 <tbody>
-                    ${balanceData.map(d => `
+                    ${Object.keys(potActual).map(potName => `
                         <tr class="border-b border-slate-100">
-                            <td class="p-2">${d.name}</td>
-                            <td class="p-2 text-right">${formatCurrency(d.actual)}</td>
-                            <td class="p-2 text-right">${formatCurrency(d.target)}</td>
-                            <td class="p-2 text-right font-bold ${d.delta >= 0 ? 'text-green-600' : 'text-red-600'}">${formatCurrency(d.delta)}</td>
+                            <td class="p-2 font-bold">${getRepartitionLabel(potName)}</td>
+                            <td class="p-2 text-right">${formatCurrency(potActual[potName])}</td>
+                            <td class="p-2 text-right">${formatCurrency(potTarget[potName])}</td>
+                            <td class="p-2 text-right font-bold ${potDeltas[potName] >= 0 ? 'text-green-600' : 'text-red-600'}">${formatCurrency(potDeltas[potName])}</td>
                         </tr>
                     `).join('')}
                 </tbody>
@@ -805,7 +852,7 @@ const renderAnnualRebalancing = (transactions) => {
         </div>
         <div class="mt-6">
             <h4 class="font-bold text-slate-700">Virements de rééquilibrage recommandés :</h4>
-            ${transfers.length === 0 ? '<p class="text-slate-500 mt-2">Aucun virement nécessaire, les comptes sont bien équilibrés.</p>'
+            ${transfers.length === 0 ? '<p class="text-slate-500 mt-2">Aucun virement nécessaire, les pots sont bien équilibrés.</p>'
             : `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mt-4">
                 ${transfers.map(t => `
                     <div class="p-4 bg-slate-50 rounded-lg flex-grow text-center shadow-sm border">
@@ -930,6 +977,7 @@ const renderConfig = () => {
                 <select data-index="${index}" class="config-account-repartition w-1/2 p-1 border rounded-lg">
                     ${getRepartitionOptionsHTML(acc.repartition)}
                 </select>
+                <button data-account-name="${acc.name}" class="delete-account-btn text-red-400 hover:text-red-600 text-lg font-bold">&times;</button>
             `;
             accountsContainer.appendChild(div);
         });
@@ -943,18 +991,23 @@ const renderConfig = () => {
             div.className = 'p-3 border rounded-lg';
             div.innerHTML = `
                 <div class="grid grid-cols-2 gap-2 items-center">
-                    <input type="text" value="${cat.name}" data-index="${index}" class="config-category-name p-1 border rounded-lg font-semibold">
+                    <div class="flex items-center">
+                        <input type="text" value="${cat.name}" data-index="${index}" class="config-category-name p-1 border rounded-lg font-semibold w-full">
+                        <button data-category-name="${cat.name}" class="delete-category-btn text-red-400 hover:text-red-600 text-lg font-bold ml-2">&times;</button>
+                    </div>
                     <select data-index="${index}" class="config-category-type p-1 border rounded-lg">
                         ${state.config.types.map(t => `<option value="${t}" ${t === cat.type ? 'selected' : ''}>${t}</option>`).join('')}
                     </select>
                 </div>
                 <div class="mt-2 pl-2 border-l-2 border-slate-200 space-y-1" data-cat-index="${index}">
-                    ${cat.subcategories.map((sc, scIndex) => `
+                    ${cat.subcategories.map((sc, scIndex) => {
+                        const isAutres = sc === '(Autres)';
+                        return `
                         <div class="flex items-center justify-between">
-                            <input type="text" value="${sc}" data-subcat-index="${scIndex}" class="config-subcategory-name p-1 border-transparent hover:border-slate-200 rounded-lg w-full">
-                            <button class="delete-subcategory-btn text-red-400 hover:text-red-600 text-lg font-bold">&times;</button>
+                            <input type="text" value="${sc}" data-subcat-index="${scIndex}" class="config-subcategory-name p-1 border-transparent hover:border-slate-200 rounded-lg w-full" ${isAutres ? 'disabled' : ''}>
+                            <button class="delete-subcategory-btn text-red-400 hover:text-red-600 text-lg font-bold" ${isAutres ? 'disabled' : ''}>&times;</button>
                         </div>
-                    `).join('')}
+                    `}).join('')}
                      <input type="text" placeholder="+ Ajouter sous-catégorie" data-cat-index="${index}" class="add-subcategory-input w-full p-1 text-sm text-slate-500">
                 </div>
             `;
@@ -972,12 +1025,14 @@ const populateFormDropdowns = (formIdPrefix) => {
     const toAccountSelect = document.getElementById(`${formIdPrefix}-to-account`);
     const authorSelect = document.getElementById(`${formIdPrefix}-author`);
     const repartitionSelect = document.getElementById(`${formIdPrefix}-repartition`);
+    const authorContainer = document.getElementById(`${formIdPrefix}-author-container`);
+    const repartitionContainer = document.getElementById(`${formIdPrefix}-repartition-container`);
 
-    if (!categorySelect || !subcategorySelect || !fromAccountSelect || !toAccountSelect || !authorSelect || !repartitionSelect) return;
+    if (!categorySelect) return;
 
     const currentCategory = categorySelect.value;
-    const availableCategories = state.config.categories.filter(c => c.type !== 'Virement');
-    categorySelect.innerHTML = availableCategories.map(c => `<option value="${c.name}" ${c.name === currentCategory ? 'selected' : ''}>${c.name}</option>`).join('');
+    // Now includes all categories
+    categorySelect.innerHTML = state.config.categories.map(c => `<option value="${c.name}" ${c.name === currentCategory ? 'selected' : ''}>${c.name}</option>`).join('');
 
     const accountOptions = state.config.accounts.map(a => `<option value="${a.name}">${a.name}</option>`).join('');
     fromAccountSelect.innerHTML = accountOptions;
@@ -991,26 +1046,54 @@ const populateFormDropdowns = (formIdPrefix) => {
         subcategorySelect.innerHTML = category ? category.subcategories.map(sc => `<option value="${sc}">${sc}</option>`).join('') : '';
 
         if (category) {
-            // Filter repartition options based on category type
-            let repartitionOptions = state.config.repartitionModes;
-            if (category.type === 'Revenus') {
-                repartitionOptions = repartitionOptions.filter(m => m !== 'PRORATA');
-            }
-            repartitionSelect.innerHTML = repartitionOptions.map(m => `<option value="${m}">${getRepartitionLabel(m)}</option>`).join('');
+            const isRevenue = category.type === 'Revenus';
+            const isTransfer = category.type === 'Virements Internes';
 
-            if (category.type === 'Revenus') {
-                fromAccountSelect.disabled = true;
+            // Handle field visibility and state
+            fromAccountSelect.disabled = isRevenue;
+            toAccountSelect.disabled = !isRevenue && !isTransfer;
+            authorContainer.style.display = isTransfer ? 'none' : 'block';
+            repartitionContainer.style.display = isTransfer ? 'none' : 'block';
+
+            // Set account options based on type
+            if (isRevenue) {
+                fromAccountSelect.innerHTML = `<option>Externe</option>`;
                 fromAccountSelect.value = 'Externe';
-                toAccountSelect.disabled = false;
-            } else {
-                fromAccountSelect.disabled = false;
-                toAccountSelect.disabled = true;
+                toAccountSelect.innerHTML = accountOptions;
+            } else if (isTransfer) {
+                fromAccountSelect.innerHTML = accountOptions;
+                toAccountSelect.innerHTML = accountOptions;
+            } else { // Standard expense
+                toAccountSelect.innerHTML = `<option>Externe</option>`;
                 toAccountSelect.value = 'Externe';
+                fromAccountSelect.innerHTML = accountOptions;
             }
+            
+            // Pre-fill repartition based on selected fromAccount for expenses
+            if (!isRevenue && !isTransfer) {
+                const fromAccountName = fromAccountSelect.value;
+                const fromAccountConfig = state.config.accounts.find(a => a.name === fromAccountName);
+                if (fromAccountConfig) {
+                    repartitionSelect.innerHTML = getRepartitionOptionsHTML(fromAccountConfig.repartition);
+                }
+            } else {
+                 repartitionSelect.innerHTML = getRepartitionOptionsHTML(repartitionSelect.value, isRevenue);
+            }
+        }
+    };
+    
+    const handleFromAccountChange = () => {
+        const selectedAccountName = fromAccountSelect.value;
+        const account = state.config.accounts.find(a => a.name === selectedAccountName);
+        const category = state.config.categories.find(c => c.name === categorySelect.value);
+        if (account && category && category.type !== 'Revenus' && category.type !== 'Virements Internes') {
+            repartitionSelect.value = account.repartition;
         }
     };
 
     categorySelect.addEventListener('change', updateSubcategoriesAndFields);
+    fromAccountSelect.addEventListener('change', handleFromAccountChange);
+    
     updateSubcategoriesAndFields();
 };
 
@@ -1020,13 +1103,12 @@ const openEditTransactionModal = (transactionId) => {
     const transaction = state.transactions.find(t => t.id === transactionId);
     if (!transaction) return;
 
+    // Populate original form
     document.getElementById('edit-trans-id').value = transaction.id;
     document.getElementById('edit-trans-date').value = transaction.date;
     document.getElementById('edit-trans-desc').value = transaction.description;
     document.getElementById('edit-trans-amount').value = transaction.amount;
-
     populateFormDropdowns('edit-trans');
-
     document.getElementById('edit-trans-category').value = transaction.category;
     document.getElementById('edit-trans-category').dispatchEvent(new Event('change'));
     document.getElementById('edit-trans-subcategory').value = transaction.subcategory;
@@ -1035,44 +1117,26 @@ const openEditTransactionModal = (transactionId) => {
     document.getElementById('edit-trans-author').value = transaction.author;
     document.getElementById('edit-trans-repartition').value = transaction.repartition;
 
+    // Populate alternative form
+    document.getElementById('edit-trans-id-alt').value = transaction.id;
+    document.getElementById('edit-trans-date-alt').value = transaction.date;
+    document.getElementById('edit-trans-desc-alt').value = transaction.description;
+    document.getElementById('edit-trans-amount-alt').value = transaction.amount;
+    populateFormDropdowns('edit-trans-alt');
+    document.getElementById('edit-trans-category-alt').value = transaction.category;
+    document.getElementById('edit-trans-category-alt').dispatchEvent(new Event('change'));
+    document.getElementById('edit-trans-subcategory-alt').value = transaction.subcategory;
+    document.getElementById('edit-trans-from-account-alt').value = transaction.fromAccount;
+    document.getElementById('edit-trans-to-account-alt').value = transaction.toAccount;
+    document.getElementById('edit-trans-author-alt').value = transaction.author;
+    document.getElementById('edit-trans-repartition-alt').value = transaction.repartition;
+
+
     modal.classList.remove('hidden');
 };
 
 const closeEditTransactionModal = () => {
     const modal = document.getElementById('edit-transaction-modal');
-    if (modal) modal.classList.add('hidden');
-};
-
-const openEditTransferModal = (transferId) => {
-    const modal = document.getElementById('edit-transfer-modal');
-    if (!modal) return;
-    const transfer = state.transactions.find(t => t.id === transferId);
-    if (!transfer) return;
-
-    document.getElementById('edit-transfer-id').value = transfer.id;
-    document.getElementById('edit-transfer-date').value = transfer.date;
-    document.getElementById('edit-transfer-desc').value = transfer.description;
-    document.getElementById('edit-transfer-amount').value = transfer.amount;
-
-    const subcatSelect = document.getElementById('edit-transfer-subcategory');
-    const fromSelect = document.getElementById('edit-transfer-from-account');
-    const toSelect = document.getElementById('edit-transfer-to-account');
-
-    const transferCategory = state.config.categories.find(c => c.type === 'Virement');
-    subcatSelect.innerHTML = transferCategory.subcategories.map(sc => `<option value="${sc}" ${sc === transfer.subcategory ? 'selected' : ''}>${sc}</option>`).join('');
-
-    const accountOptions = state.config.accounts.map(a => `<option value="${a.name}">${a.name}</option>`).join('');
-    fromSelect.innerHTML = accountOptions;
-    toSelect.innerHTML = accountOptions;
-
-    fromSelect.value = transfer.fromAccount;
-    toSelect.value = transfer.toAccount;
-
-    modal.classList.remove('hidden');
-};
-
-const closeEditTransferModal = () => {
-    const modal = document.getElementById('edit-transfer-modal');
     if (modal) modal.classList.add('hidden');
 };
 // #endregion
