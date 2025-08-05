@@ -1,6 +1,15 @@
+const getCatType = (categoryName) => state.config.categories.find(c => c.name === categoryName)?.type;
+
 const getTypeColor = (type) => {
-    const typeKey = type.toUpperCase().replace(/ & /g, '_').replace(/ \/ /g, '_').replace(/ /g, '_');
-    return COLORS[typeKey] || COLORS.DEFAULT_EXPENSE;
+    if (type === 'Restant') return '#cbd5e1'; // slate-300
+    const typeKey = {
+        'Revenus': 'REVENUS',
+        'Epargne & Investissement': 'EPARGNE',
+        'Frais Fixes': 'FRAIS_FIXES',
+        'Dépenses Variables': 'DEPENSES_VARIABLES',
+        'Crédits / Dettes': 'CREDITS',
+        'Virement': 'VIREMENT',
+    }[type];           return COLORS[typeKey] || COLORS.DE
 };
 
 // --- Utility Functions ---
@@ -28,19 +37,13 @@ const showModal = (text, actions) => {
 };
 
 const generateMonthList = () => {
-    const months = new Set();
-    const now = new Date(2025, 6, 1); // July 2025 for consistency
-    for (let i = -12; i <= 12; i++) {
-        const date = new Date(now.getFullYear(), now.getMonth() + i, 1);
-        months.add(getMonthYear(date));
+    const months = [];
+    const year = 2025;
+    for (let i = 0; i < 12; i++) {
+        const date = new Date(year, i, 1);
+        months.push(getMonthYear(date));
     }
-    Object.keys(state.budgets).forEach(m => months.add(m));
-
-    return Array.from(months).sort((a, b) => {
-        const dateA = new Date(a.split(' ')[1], getMonthIndex(a.split(' ')[0]));
-        const dateB = new Date(b.split(' ')[1], getMonthIndex(b.split(' ')[0]));
-        return dateA - dateB;
-    });
+    return months;
 };
 
 const getMonthIndex = (monthName) => {
@@ -116,110 +119,57 @@ const renderDashboard = () => {
 
     renderDashboardFilters();
 
-    const { filteredTransactions, budgetItems } = getFilteredDashboardData();
+    const {
+        totalIncome,
+        totalExpenses,
+        totalSavings,
+        totalPlannedSavings,
+        remainder,
+        hierarchicalData,
+        personalBreakdownData,
+        drilldown,
+        incomeHierarchicalData
+    } = getDashboardData(isAnnual, state.currentMonth, state.dashboardFilters);
 
-    renderDashboardSummaryCards(filteredTransactions);
-    renderHierarchicalRemainingView(document.getElementById('expense-analysis-container'), budgetItems, filteredTransactions);
-    renderUnifiedDashboardCharts(filteredTransactions, budgetItems);
+    renderDashboardSummaryCards(totalIncome, totalExpenses, totalSavings, totalPlannedSavings, remainder);
+    renderHierarchicalBudgetView(document.getElementById('expense-analysis-container'), hierarchicalData);
+    renderIncomeAnalysisView(document.getElementById('income-analysis-container'), incomeHierarchicalData);
+
+    renderInteractiveSpendChart(drilldown);
+    renderPersonalBreakdownChart(personalBreakdownData);
 };
-
-const getFilteredDashboardData = () => {
-    const isAnnual = state.dashboardPeriod === 'annual';
-    const transactions = isAnnual ? state.transactions : state.transactions.filter(t => getMonthYear(new Date(t.date)) === state.currentMonth);
-    const budgetItems = isAnnual ? Object.values(state.budgets).flat() : state.budgets[state.currentMonth] || [];
-
-    const { person, accounts } = state.dashboardFilters;
-
-    const accountFiltered = accounts.length > 0
-        ? transactions.filter(t => accounts.includes(t.fromAccount) || accounts.includes(t.toAccount))
-        : transactions;
-
-    if (person === 'all') {
-        return { filteredTransactions: accountFiltered, budgetItems };
-    }
-
-    const personName = person === 'p1' ? state.config.people[0] : state.config.people[1];
-
-    const incomeP1 = transactions.filter(t => t.author === state.config.people[0] && state.config.categories.find(c => c.name === t.category)?.type === 'Revenus').reduce((sum, t) => sum + t.amount, 0);
-    const incomeP2 = transactions.filter(t => t.author === state.config.people[1] && state.config.categories.find(c => c.name === t.category)?.type === 'Revenus').reduce((sum, t) => sum + t.amount, 0);
-    const totalIncome = incomeP1 + incomeP2;
-
-    const prorataP1 = totalIncome > 0 ? incomeP1 / totalIncome : 0.5;
-    const prorataP2 = totalIncome > 0 ? incomeP2 / totalIncome : 0.5;
-    const personProrata = person === 'p1' ? prorataP1 : prorataP2;
-
-    const personFiltered = accountFiltered.flatMap(t => {
-        const catInfo = state.config.categories.find(c => c.name === t.category);
-        if (!catInfo) {
-            return []
-        };
-
-        if (catInfo.type === 'Revenus') {
-            return t.author === personName ? [t] : [];
-        }
-
-        if (catInfo.type === 'Virement') {
-            const fromAccountIsPersonal = state.config.accounts.find(a => a.name === t.fromAccount)?.repartition.includes(person === 'p1' ? 'Personne 1' : 'Personne 2');
-            const toAccountIsPersonal = state.config.accounts.find(a => a.name === t.toAccount)?.repartition.includes(person === 'p1' ? 'Personne 1' : 'Personne 2');
-            if (fromAccountIsPersonal || toAccountIsPersonal) {
-                return [t];
-            }
-            return [];
-        }
-
-        const rep = t.repartition;
-        if (rep.includes('Personne 1') && person === 'p1') return [t];
-        if (rep.includes('Personne 2') && person === 'p2') return [t];
-        if (rep.includes('Personnel') && !rep.includes(person === 'p1' ? 'Personne 1' : 'Personne 2')) return [];
-
-        let share = 0;
-        if (rep === 'EGAL') share = 0.5;
-        if (rep === 'PRORATA') share = personProrata;
-
-        if (share > 0) {
-            return [{ ...t, amount: roundToCent(t.amount * share), originalAmount: t.amount }];
-        }
-        return [];
-    });
-
-    return { filteredTransactions: personFiltered, budgetItems };
-};
-
 
 const renderDashboardFilters = () => {
-    const personContainer = document.getElementById('dashboard-person-filter');
-    const accountContainer = document.getElementById('dashboard-account-filter');
-    if (!personContainer || !accountContainer) return;
+    const personSelect = document.getElementById('dash-filter-person');
+    const accountSelect = document.getElementById('dash-filter-account');
+    const categorySelect = document.getElementById('dash-filter-category');
+    const repartitionSelect = document.getElementById('dash-filter-repartition');
+    const textInput = document.getElementById('dash-filter-text');
 
-    const p1Name = state.config.people[0];
-    const p2Name = state.config.people[1];
-    personContainer.innerHTML = `
-        <button data-person="all" class="filter-btn ${state.dashboardFilters.person === 'all' ? 'active' : ''}">Tous</button>
-        <button data-person="p1" class="filter-btn ${state.dashboardFilters.person === 'p1' ? 'active' : ''}">${p1Name}</button>
-        <button data-person="p2" class="filter-btn ${state.dashboardFilters.person === 'p2' ? 'active' : ''}">${p2Name}</button>
-    `;
+    if (!personSelect || !accountSelect || !categorySelect || !repartitionSelect || !textInput) return;
 
-    accountContainer.innerHTML = state.config.accounts.map(acc => `
-        <label class="flex items-center space-x-2 cursor-pointer">
-            <input type="checkbox" data-account="${acc.name}" class="dashboard-account-checkbox rounded" ${state.dashboardFilters.accounts.includes(acc.name) ? 'checked' : ''}>
-            <span>${acc.name}</span>
-        </label>
-    `).join('');
+    const { person, account, category, repartition, text } = state.dashboardFilters;
+
+    textInput.value = text;
+
+    personSelect.innerHTML = `<option value="all">Toutes les personnes</option>${state.config.people.map(p => `<option value="${p}" ${p === person ? 'selected' : ''}>${p}</option>`).join('')}`;
+    accountSelect.innerHTML = `<option value="all">Tous les comptes</option>${state.config.accounts.map(a => `<option value="${a.name}" ${a.name === account ? 'selected' : ''}>${a.name}</option>`).join('')}`;
+    categorySelect.innerHTML = `<option value="all">Toutes les catégories</option>${state.config.categories.map(c => `<option value="${c.name}" ${c.name === category ? 'selected' : ''}>${c.name}</option>`).join('')}`;
+    repartitionSelect.innerHTML = `<option value="all">Toutes les répartitions</option>${state.config.repartitionModes.map(r => `<option value="${r}" ${r === repartition ? 'selected' : ''}>${getRepartitionLabel(r)}</option>`).join('')}`;
+
+    personSelect.value = person;
+    accountSelect.value = account;
+    categorySelect.value = category;
+    repartitionSelect.value = repartition;
 };
 
-const renderDashboardSummaryCards = (transactions) => {
+const renderDashboardSummaryCards = (totalIncome, totalExpenses, totalSavings, totalPlannedSavings, remainder) => {
     const container = document.getElementById('dashboard-summary-cards');
     if (!container) return;
 
-    const getCatType = (t) => state.config.categories.find(c => c.name === t.category)?.type;
-
-    const totalIncome = transactions.filter(t => getCatType(t) === 'Revenus').reduce((s, t) => s + t.amount, 0);
-    const totalExpenses = transactions.filter(t => ['Frais Fixes', 'Dépenses Variables', 'Crédits / Dettes'].includes(getCatType(t))).reduce((s, t) => s + t.amount, 0);
-    const plannedSavings = transactions.filter(t => getCatType(t) === 'Epargne & Investissement').reduce((s, t) => s + t.amount, 0);
-
-    const remainder = totalIncome - totalExpenses - plannedSavings;
-    const totalSaved = plannedSavings + remainder;
-    const savingsRate = totalIncome > 0 ? (totalSaved / totalIncome) * 100 : 0;
+    const savingsRate = totalIncome > 0 ? (totalSavings / totalIncome) * 100 : 0;
+    const plannedRate = totalIncome > 0 ? (totalPlannedSavings / totalIncome) * 100 : 0;
+    const remainderRate = totalIncome > 0 ? (remainder / totalIncome) * 100 : 0;
 
     container.innerHTML = `
         <div class="card text-center">
@@ -231,80 +181,324 @@ const renderDashboardSummaryCards = (transactions) => {
             <p class="text-2xl font-bold" style="color: ${COLORS.DEFAULT_EXPENSE};">${formatCurrency(totalExpenses)}</p>
         </div>
         <div class="card text-center">
-            <h3 class="text-lg font-semibold text-slate-500">Épargne Totale</h3>
-            <p class="text-2xl font-bold" style="color: ${COLORS.EPARGNE};">${formatCurrency(totalSaved)}</p>
-            <p class="text-xs text-slate-400 mt-1">${formatCurrency(plannedSavings)} placés + ${formatCurrency(remainder)} restants</p>
+            <h3 class="text-lg font-semibold text-slate-500">Épargne Nette</h3>
+            <p class="text-2xl font-bold" style="color: ${COLORS.EPARGNE};">${formatCurrency(totalSavings)}</p>
+            <p class="text-xs text-slate-500 mt-1">
+                Placements: ${formatCurrency(totalPlannedSavings)} | Restant: ${formatCurrency(remainder)}
+            </p>
         </div>
         <div class="card text-center">
             <h3 class="text-lg font-semibold text-slate-500">Taux d'épargne</h3>
             <p class="text-2xl font-bold" style="color: ${COLORS.CREDITS};">${savingsRate.toFixed(1)}%</p>
+            <p class="text-xs text-slate-500 mt-1">
+                Placements: ${plannedRate.toFixed(1)}% | Restant: ${remainderRate.toFixed(1)}%
+            </p>
         </div>
     `;
 };
 
-const renderDashboardIncomeDetails = (container, transactions) => {
+const renderHierarchicalBudgetView = (container, data) => {
     if (!container) return;
-    const incomeTransactions = transactions.filter(t => state.config.categories.find(c => c.name === t.category)?.type === 'Revenus');
+    container.innerHTML = '';
 
-    if (incomeTransactions.length === 0) {
-        container.innerHTML = `<p class="text-center text-slate-400">Aucun revenu pour cette sélection.</p>`;
+    const header = `
+        <div class="grid grid-cols-10 gap-2 text-xs font-bold text-slate-500 uppercase pb-2 border-b mb-2">
+            <div class="col-span-4">Poste</div>
+            <div class="col-span-2 text-right">Réel / Budget</div>
+            <div class="col-span-2">Progression</div>
+            <div class="col-span-2 text-right">Restant</div>
+        </div>
+    `;
+    container.innerHTML = header;
+
+    const getProgressColor = (percentage) => {
+        if (percentage > 110) return 'bg-red-500';
+        if (percentage > 100) return 'bg-orange-500';
+        if (percentage > 90) return 'bg-yellow-500';
+        return 'bg-green-500';
+    };
+
+    for (const type in data) {
+        const typeData = data[type];
+        const typeRemaining = typeData.budgeted - typeData.actual;
+        const typePercentage = typeData.budgeted > 0 ? (typeData.actual / typeData.budgeted) * 100 : (typeData.actual > 0 ? 100 : 0);
+        const progressColor = getProgressColor(typePercentage);
+
+        let typeHtml = `<details class="border-b border-slate-100 py-2" open>
+            <summary class="grid grid-cols-10 gap-2 items-center font-bold text-slate-800">
+                <span class="col-span-4">${type}</span>
+                <span class="col-span-2 text-right text-xs">${formatCurrency(typeData.actual)}<span class="text-slate-400"> / ${formatCurrency(typeData.budgeted)}</span></span>
+                <div class="col-span-2">
+                    <div class="progress-bar h-2"><div class="progress-bar-inner ${progressColor}" style="width: ${Math.min(100, typePercentage)}%;"></div></div>
+                </div>
+                <span class="col-span-2 text-right ${typeRemaining >= 0 ? 'text-slate-600' : 'text-red-600'}">${formatCurrency(typeRemaining)}</span>
+            </summary>
+            <div class="pl-4 mt-2 space-y-1">`;
+
+        for (const category in typeData.categories) {
+            const catData = typeData.categories[category];
+            const remaining = catData.budgeted - catData.actual;
+            const percentage = catData.budgeted > 0 ? (catData.actual / catData.budgeted) * 100 : (catData.actual > 0 ? 100 : 0);
+            const catProgressColor = getProgressColor(percentage);
+
+            typeHtml += `<details class="py-1">
+                <summary class="grid grid-cols-10 gap-2 items-center text-sm font-semibold">
+                    <span class="col-span-4">${category}</span>
+                    <span class="col-span-2 text-right text-xs">${formatCurrency(catData.actual)}<span class="text-slate-400"> / ${formatCurrency(catData.budgeted)}</span></span>
+                    <div class="col-span-2">
+                        <div class="progress-bar h-2"><div class="progress-bar-inner ${catProgressColor}" style="width: ${Math.min(100, percentage)}%;"></div></div>
+                    </div>
+                    <span class="col-span-2 text-right text-sm ${remaining >= 0 ? 'text-slate-500' : 'text-red-500'}">${formatCurrency(remaining)}</span>
+                </summary>
+                <div class="pl-6 mt-1 text-xs text-slate-600">
+                    ${Object.entries(catData.subcategories).map(([subcat, subData]) => {
+                        const subRemaining = subData.budgeted - subData.actual;
+                        return `<div class="grid grid-cols-10 gap-2 items-center py-1">
+                            <span class="col-span-4">${subcat}</span>
+                            <span class="col-span-2 text-right">${formatCurrency(subData.actual)}<span class="text-slate-400"> / ${formatCurrency(subData.budgeted)}</span></span>
+                            <span class="col-span-2"></span>
+                            <span class="col-span-2 text-right ${subRemaining >= 0 ? '' : 'text-red-400'}">${formatCurrency(subRemaining)}</span>
+                        </div>`;
+                    }).join('')}
+                </div>
+            </details>`;
+        }
+        typeHtml += `</div></details>`;
+        container.innerHTML += typeHtml;
+    }
+};
+
+const renderIncomeAnalysisView = (container, data) => {
+    if (!container) return;
+    container.innerHTML = '';
+
+    const p1Name = state.config.people[0];
+    const p2Name = state.config.people[1];
+
+    const header = `
+        <div class="grid grid-cols-10 gap-2 text-xs font-bold text-slate-500 uppercase pb-2 border-b mb-2">
+            <div class="col-span-4">Source</div>
+            <div class="col-span-2 text-right">${p1Name}</div>
+            <div class="col-span-2 text-right">${p2Name}</div>
+            <div class="col-span-2 text-right">Total</div>
+        </div>
+    `;
+    container.innerHTML = header;
+
+    if (Object.keys(data).length === 0) {
+        container.innerHTML += `<p class="text-slate-500 text-center py-4">Aucun revenu enregistré pour cette période.</p>`;
         return;
     }
 
-    let incomeByAuthor = {};
-    incomeTransactions.forEach(t => {
-        if (!incomeByAuthor[t.author]) {
-            incomeByAuthor[t.author] = 0;
-        }
-        incomeByAuthor[t.author] += t.amount;
-    });
+    for (const category in data) {
+        const catData = data[category];
+        let categoryHtml = `<details class="border-b border-slate-100 py-2" open>
+            <summary class="grid grid-cols-10 gap-2 items-center font-bold text-slate-800">
+                <span class="col-span-4">${category}</span>
+                <span class="col-span-2 text-right"></span>
+                <span class="col-span-2 text-right"></span>
+                <span class="col-span-2 text-right">${formatCurrency(catData.total)}</span>
+            </summary>
+            <div class="pl-4 mt-2 space-y-1 text-sm">`;
 
-    container.innerHTML = `
-        <div class="space-y-2">
-            ${Object.entries(incomeByAuthor).map(([author, amount]) => `
-                <div class="flex justify-between items-center text-lg">
-                    <span class="font-semibold">${author}</span>
-                    <span class="font-bold" style="color: ${COLORS.REVENUS};">${formatCurrency(amount)}</span>
+        for (const subcategory in catData.subcategories) {
+            const subData = catData.subcategories[subcategory];
+            categoryHtml += `
+                <div class="grid grid-cols-10 gap-2 items-center text-slate-600">
+                    <span class="col-span-4 pl-2">${subcategory}</span>
+                    <span class="col-span-2 text-right text-xs">${formatCurrency(subData.p1)} (${subData.p1_prorata.toFixed(1)}%)</span>
+                    <span class="col-span-2 text-right text-xs">${formatCurrency(subData.p2)} (${subData.p2_prorata.toFixed(1)}%)</span>
+                    <span class="col-span-2 text-right font-semibold">${formatCurrency(subData.total)}</span>
                 </div>
-            `).join('')}
-        </div>
-    `;
+            `;
+        }
+        categoryHtml += `</div></details>`;
+        container.innerHTML += categoryHtml;
+    }
 };
 
+const renderPersonalBreakdownChart = (chartData) => {
+    const canvas = document.getElementById('personal-breakdown-chart');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+
+    if (charts.personalBreakdown) charts.personalBreakdown.destroy();
+
+    charts.personalBreakdown = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: chartData.labels,
+            datasets: chartData.datasets
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: { stacked: true, grid: { display: false }, ticks: { display: false } },
+                y: { stacked: true, grid: { display: false } }
+            },
+            plugins: {
+                legend: { position: 'bottom' },
+                tooltip: {
+                    callbacks: {
+                        label: (context) => `${context.dataset.label}: ${formatCurrency(context.raw)}`
+                    }
+                },
+                datalabels: {
+                    formatter: (value) => value > 100 ? formatCurrency(value) : '',
+                    color: '#fff',
+                    font: { weight: 'bold' }
+                }
+            }
+        }
+    });
+};
+
+const renderInteractiveSpendChart = (drilldownData) => {
+    const canvas = document.getElementById('interactive-spend-chart');
+    const titleEl = document.getElementById('interactive-chart-title');
+    const breadcrumbEl = document.getElementById('interactive-chart-breadcrumb');
+    const resetButton = document.getElementById('chart-reset-btn');
+    if (!canvas || !titleEl || !breadcrumbEl || !resetButton) return;
+    const ctx = canvas.getContext('2d');
+
+    if (charts.interactiveSpend) charts.interactiveSpend.destroy();
+
+    const { selectedType, selectedCategory } = state.dashboardChartState;
+    let chartType, data, labels, options, onClickHandler;
+
+    resetButton.classList.toggle('hidden', !selectedType);
+    breadcrumbEl.innerHTML = '';
+
+    if (selectedCategory) {
+        titleEl.textContent = `Détail de "${selectedCategory}"`;
+        breadcrumbEl.innerHTML = `<a href="#" data-level="type">${selectedType}</a> &gt; ${selectedCategory}`;
+        data = drilldownData.subcategorySpendData;
+        labels = Object.keys(data);
+        chartType = 'bar';
+        options = {
+            indexAxis: 'y',
+            plugins: {
+                legend: { display: false },
+                datalabels: { anchor: 'end', align: 'end', formatter: (v) => formatCurrency(v), font: { weight: 'bold' } }
+            }
+        };
+        onClickHandler = null;
+
+    } else if (selectedType) {
+        titleEl.textContent = `Dépenses par Catégorie`;
+        breadcrumbEl.innerHTML = `${selectedType}`;
+        data = drilldownData.categorySpendData;
+        labels = Object.keys(data);
+        chartType = 'doughnut';
+        options = {
+            plugins: {
+                legend: { display: false },
+                datalabels: { formatter: (v, ctx) => {
+                    let sum = ctx.chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
+                    return sum > 0 ? `${(v * 100 / sum).toFixed(0)}%` : '';
+                }, color: '#fff', font: { weight: 'bold' } }
+            }
+        };
+        onClickHandler = (event, elements) => {
+            if (elements.length > 0) {
+                state.dashboardChartState.selectedCategory = labels[elements[0].index];
+                renderDashboard();
+            }
+        };
+
+    } else {
+        titleEl.textContent = 'Allocation des Revenus';
+        data = drilldownData.typeSpendData;
+        labels = Object.keys(data);
+        chartType = 'doughnut';
+        options = {
+            plugins: {
+                legend: { position: 'bottom' },
+                datalabels: { formatter: (v, ctx) => {
+                    let sum = ctx.chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
+                    return sum > 0 ? `${(v * 100 / sum).toFixed(0)}%` : '';
+                }, color: '#fff', font: { weight: 'bold' } }
+            }
+        };
+        onClickHandler = (event, elements) => {
+            if (elements.length > 0) {
+                const clickedLabel = labels[elements[0].index];
+                if (clickedLabel !== 'Restant') {
+                    state.dashboardChartState.selectedType = clickedLabel;
+                    renderDashboard();
+                }
+            }
+        };
+    }
+
+    const chartData = {
+        labels: labels,
+        datasets: [{
+            data: Object.values(data),
+            backgroundColor: labels.map(label => getTypeColor(label)),
+            borderColor: '#ffffff',
+            borderWidth: 2,
+        }]
+    };
+
+    charts.interactiveSpend = new Chart(ctx, {
+        type: chartType,
+        data: chartData,
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            onClick: onClickHandler,
+            plugins: {
+                tooltip: { callbacks: { label: (c) => `${c.label}: ${formatCurrency(c.raw)}` } },
+                ...options.plugins
+            },
+            ...options
+        }
+    });
+};
 // #endregion
 
 // #region Transactions
-const renderTransactions = (month) => {
+const renderTransactions = () => {
     const tbody = document.getElementById('transactions-table-body');
     if (!tbody) return;
-    tbody.innerHTML = '';
 
-    // Get all transactions for the month, including transfers
-    state.transactions
-        .filter(t => getMonthYear(new Date(t.date)) === month)
+    const isAnnual = state.transactionsViewPeriod === 'annual';
+    document.getElementById('month-navigator-transactions').style.visibility = isAnnual ? 'hidden' : 'visible';
+
+    populateTransactionFilterDropdowns();
+
+    let transactions = state.transactions;
+    if (!isAnnual) {
+        transactions = transactions.filter(t => getMonthYear(new Date(t.date)) === state.currentMonth);
+    }
+
+    const filters = state.transactionFilters;
+    if (filters.text) transactions = transactions.filter(t => t.description.toLowerCase().includes(filters.text.toLowerCase()));
+    if (filters.person !== 'all') transactions = transactions.filter(t => t.author === filters.person);
+    if (filters.account !== 'all') transactions = transactions.filter(t => t.fromAccount === filters.account || t.toAccount === filters.account);
+    if (filters.category !== 'all') transactions = transactions.filter(t => t.category === filters.category);
+    if (filters.repartition !== 'all') transactions = transactions.filter(t => t.repartition === filters.repartition);
+
+    tbody.innerHTML = '';
+    transactions
         .sort((a, b) => new Date(b.date) - new Date(a.date))
         .forEach(t => {
             const row = document.createElement('tr');
             const catInfo = state.config.categories.find(c => c.name === t.category);
-            const type = catInfo ? catInfo.type : 'Virement'; // Default to Virement if not found
+            const type = catInfo ? catInfo.type : 'Virement';
 
-            // New Coloring Rule: Only color Revenues and Virements
             let amountColor = 'text-slate-800';
-            if (type === 'Revenus') {
-                amountColor = `text-[${COLORS.REVENUS}]`;
-            } else if (type === 'Virement') { // Corrected from 'Virements Internes'
-                amountColor = `text-[${COLORS.VIREMENT}]`;
-            }
+            if (type === 'Revenus') amountColor = `text-[${COLORS.REVENUS}]`;
+            else if (type === 'Virement') amountColor = `text-[${COLORS.VIREMENT}]`;
 
-            // New "Flux" Column Logic
             const fromAccountHTML = t.fromAccount === 'Externe' ? `<span class="text-slate-500">${t.fromAccount}</span>` : `<strong>${t.fromAccount}</strong>`;
             const toAccountHTML = t.toAccount === 'Externe' ? `<span class="text-slate-500">${t.toAccount}</span>` : `<strong>${t.toAccount}</strong>`;
             const fluxHTML = `${fromAccountHTML} <span class="text-sky-600 font-sans">→</span> ${toAccountHTML}`;
 
-            // New "Imputation" Column Logic
-            const repartitionTag = t.category !== 'Virements Internes' 
-                ? `<span class="ml-2 px-2 py-1 text-xs font-semibold rounded-full bg-slate-200 text-slate-700">${getRepartitionLabel(t.repartition)}</span>`
-                : '';
+            const repartitionTag = t.category !== 'Virements Internes' ? `<span class="ml-2 px-2 py-1 text-xs font-semibold rounded-full bg-slate-200 text-slate-700">${getRepartitionLabel(t.repartition)}</span>` : '';
             const imputationHTML = t.author !== 'N/A' ? `Par <strong>${t.author}</strong>${repartitionTag}` : `<span class="text-slate-500">-</span>`;
 
             row.className = 'border-b border-slate-100 hover:bg-slate-50 transaction-row cursor-pointer';
@@ -321,6 +515,27 @@ const renderTransactions = (month) => {
             `;
             tbody.appendChild(row);
         });
+};
+
+const populateTransactionFilterDropdowns = () => {
+    const personSelect = document.getElementById('trans-filter-person');
+    const accountSelect = document.getElementById('trans-filter-account');
+    const categorySelect = document.getElementById('trans-filter-category');
+    const repartitionSelect = document.getElementById('trans-filter-repartition');
+
+    if (!personSelect || !accountSelect || !categorySelect || !repartitionSelect) return;
+
+    const { person, account, category, repartition } = state.transactionFilters;
+
+    personSelect.innerHTML = `<option value="all">Toutes les personnes</option>${state.config.people.map(p => `<option value="${p}" ${p === person ? 'selected' : ''}>${p}</option>`).join('')}`;
+    accountSelect.innerHTML = `<option value="all">Tous les comptes</option>${state.config.accounts.map(a => `<option value="${a.name}" ${a.name === account ? 'selected' : ''}>${a.name}</option>`).join('')}`;
+    categorySelect.innerHTML = `<option value="all">Toutes les catégories</option>${state.config.categories.map(c => `<option value="${c.name}" ${c.name === category ? 'selected' : ''}>${c.name}</option>`).join('')}`;
+    repartitionSelect.innerHTML = `<option value="all">Toutes les répartitions</option>${state.config.repartitionModes.map(r => `<option value="${r}" ${r === repartition ? 'selected' : ''}>${getRepartitionLabel(r)}</option>`).join('')}`;
+
+    personSelect.value = person;
+    accountSelect.value = account;
+    categorySelect.value = category;
+    repartitionSelect.value = repartition;
 };
 // #endregion
 
@@ -384,6 +599,13 @@ const renderEditablePlanningView = (container, budgetItems, isLocked) => {
                 </button>
             </div>
         `;
+    } else if (budgetItems.length === 0 && isLocked) {
+        container.innerHTML = `
+            <div class="text-center p-8">
+                <p class="mb-4">Aucun budget défini pour ce mois. Déverrouillez pour commencer à planifier.</p>
+            </div>
+        `;
+        return;
     }
 
     state.config.types.filter(type => type !== 'Virement').forEach(type => {
@@ -685,9 +907,13 @@ const renderPlanningSummaryDashboard = (month) => {
 
 // #region Accounts
 const renderAccountsView = () => {
-    // This view now renders both the transfers table and the rebalancing part.
+    renderAccountBalances(state.transactions);
     renderTransfersTable();
-    renderAnnualRebalancing(state.transactions);
+    renderAnnualCatchup(state.transactions);
+
+    const accountChartData = getAccountsChartData();
+    renderTotalBalanceChart(accountChartData.labels, accountChartData.totalBalance, accountChartData.monthlyFlows);
+    renderAccountEvolutionChart(accountChartData.labels, accountChartData.accountEvolution);
 };
 
 const renderTransfersTable = () => {
@@ -695,17 +921,12 @@ const renderTransfersTable = () => {
     if (!tbody) return;
     tbody.innerHTML = '';
 
-    // Get all transfer transactions
     state.transactions
-        .filter(t => {
-            const catInfo = state.config.categories.find(c => c.name === t.category);
-            return catInfo && catInfo.type === 'Virement';
-        })
+        .filter(t => getCatType(t.category) === 'Virement')
         .sort((a, b) => new Date(b.date) - new Date(a.date))
         .forEach(t => {
             const row = document.createElement('tr');
             const amountColor = `text-[${COLORS.VIREMENT}]`;
-
             const fromAccountHTML = `<strong>${t.fromAccount}</strong>`;
             const toAccountHTML = `<strong>${t.toAccount}</strong>`;
             const fluxHTML = `${fromAccountHTML} <span class="text-sky-600 font-sans">→</span> ${toAccountHTML}`;
@@ -737,14 +958,12 @@ const populateTransferForm = () => {
     const accountOptions = state.config.accounts.map(a => `<option value="${a.name}">${a.name}</option>`).join('');
     fromSelect.innerHTML = accountOptions;
     toSelect.innerHTML = accountOptions;
-
     authorSelect.innerHTML = state.config.people.map(p => `<option value="${p}">${p}</option>`).join('');
 };
 
 const calculateActualAccountBalances = (transactions) => {
     const balances = {};
     state.config.accounts.forEach(acc => { balances[acc.name] = 0; });
-
     transactions.forEach(t => {
         if (balances[t.fromAccount] !== undefined) balances[t.fromAccount] -= t.amount;
         if (balances[t.toAccount] !== undefined) balances[t.toAccount] += t.amount;
@@ -752,107 +971,126 @@ const calculateActualAccountBalances = (transactions) => {
     return balances;
 };
 
-const renderAnnualRebalancing = (transactions) => {
+const renderAccountBalances = (transactions) => {
+    const container = document.getElementById('account-balances-container');
+    if (!container) return;
+    const balances = calculateActualAccountBalances(transactions);
+    container.innerHTML = `
+        <h3 class="text-xl font-bold text-slate-800 mb-4">Soldes des Comptes</h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            ${state.config.accounts.map(acc => `
+                <div class="card">
+                    <div class="flex justify-between items-center">
+                        <span class="font-semibold">${acc.name}</span>
+                        <span class="px-2 py-1 text-xs font-semibold rounded-full bg-slate-200 text-slate-700">${getRepartitionLabel(acc.repartition)}</span>
+                    </div>
+                    <p class="text-2xl font-bold text-right mt-2 ${balances[acc.name] >= 0 ? 'text-slate-800' : 'text-red-600'}">
+                        ${formatCurrency(balances[acc.name])}
+                    </p>
+                </div>
+            `).join('')}
+        </div>
+    `;
+};
+
+const renderAnnualCatchup = (transactions) => {
     const container = document.getElementById('annual-rebalancing-container');
     if (!container) return;
     const p1Name = state.config.people[0];
     const p2Name = state.config.people[1];
 
-    // Step 1: Calculate theoretical net worth for each person
+    const potInitialTarget = { 'Personnel P1': 0, 'Personnel P2': 0, 'EGAL': 0, 'PRORATA': 0 };
+    const rebalancingTransactions = transactions.filter(t => t.subcategory === '(Rééquilibrage)');
+    rebalancingTransactions.forEach(t => {
+        const account = state.config.accounts.find(a => a.name === t.toAccount);
+        if(account) potInitialTarget[account.repartition] += t.amount;
+    });
+
+    const operationalTransactions = transactions.filter(t => t.subcategory !== '(Rééquilibrage)');
     let totalRealIncome = { p1: 0, p2: 0 };
-    transactions.filter(t => state.config.categories.find(c => c.name === t.category)?.type === 'Revenus').forEach(t => {
+    operationalTransactions.filter(t => getCatType(t.category) === 'Revenus').forEach(t => {
         if (t.author === p1Name) totalRealIncome.p1 += t.amount;
         if (t.author === p2Name) totalRealIncome.p2 += t.amount;
     });
 
     const totalIncomeOverall = totalRealIncome.p1 + totalRealIncome.p2;
     const prorataP1 = totalIncomeOverall > 0 ? totalRealIncome.p1 / totalIncomeOverall : 0.5;
-    const prorataP2 = 1 - prorataP1;
 
     let totalRealShare = { p1: 0, p2: 0 };
-    transactions.filter(t => !['Revenus', 'Virement'].includes(state.config.categories.find(c => c.name === t.category)?.type)).forEach(t => {
+    operationalTransactions.filter(t => !['Revenus', 'Virement'].includes(getCatType(t.category))).forEach(t => {
         const rep = t.repartition;
         const amount = t.amount;
-        if (rep === `Personnel (${p1Name})`) totalRealShare.p1 += amount;
-        else if (rep === `Personnel (${p2Name})`) totalRealShare.p2 += amount;
+        if (rep === 'Personnel P1') totalRealShare.p1 += amount;
+        else if (rep === 'Personnel P2') totalRealShare.p2 += amount;
         else if (rep === 'EGAL') { totalRealShare.p1 += amount / 2; totalRealShare.p2 += amount / 2; }
-        else if (rep === 'PRORATA') { totalRealShare.p1 += amount * prorataP1; totalRealShare.p2 += amount * prorataP2; }
+        else if (rep === 'PRORATA') { totalRealShare.p1 += amount * prorataP1; totalRealShare.p2 += amount * (1 - prorataP1); }
     });
 
-    const netWorth = { p1: roundToCent(totalRealIncome.p1 - totalRealShare.p1), p2: roundToCent(totalRealIncome.p2 - totalRealShare.p2) };
-
-    // Step 2 & 3: Define pot targets and calculate actual pot balances
-    const potTarget = {
-        [`Personnel (${p1Name})`]: netWorth.p1,
-        [`Personnel (${p2Name})`]: netWorth.p2,
-        'EGAL': 0,
-        'PRORATA': 0
+    const netWorth = {
+        p1: roundToCent(totalRealIncome.p1 - totalRealShare.p1),
+        p2: roundToCent(totalRealIncome.p2 - totalRealShare.p2)
     };
 
-    const actualAccountBalances = calculateActualAccountBalances(transactions);
-    const potActual = { [`Personnel (${p1Name})`]: 0, [`Personnel (${p2Name})`]: 0, 'EGAL': 0, 'PRORATA': 0 };
+    const potFinalTarget = { ...potInitialTarget };
+    potFinalTarget['Personnel P1'] += netWorth.p1;
+    potFinalTarget['Personnel P2'] += netWorth.p2;
 
+    const actualAccountBalances = calculateActualAccountBalances(transactions);
+    const potActual = { 'Personnel P1': 0, 'Personnel P2': 0, 'EGAL': 0, 'PRORATA': 0 };
     state.config.accounts.forEach(acc => {
         const balance = actualAccountBalances[acc.name] || 0;
-        if (potActual[acc.repartition] !== undefined) {
-            potActual[acc.repartition] += balance;
-        }
+        if (potActual[acc.repartition] !== undefined) potActual[acc.repartition] += balance;
     });
 
-    // Step 4: Calculate deltas for each pot
     const potDeltas = {};
     Object.keys(potActual).forEach(potName => {
-        potDeltas[potName] = roundToCent(potActual[potName] - (potTarget[potName] || 0));
+        potDeltas[potName] = roundToCent(potActual[potName] - (potFinalTarget[potName] || 0));
     });
 
-    // Step 5: Generate rebalancing transfers
     let sources = Object.entries(potDeltas).filter(([_, delta]) => delta > 0.01).map(([name, amount]) => ({ name, amount }));
     let sinks = Object.entries(potDeltas).filter(([_, delta]) => delta < -0.01).map(([name, amount]) => ({ name, amount: -amount }));
     const transfers = [];
-
     while (sinks.length > 0 && sources.length > 0) {
         const sink = sinks[0];
         const source = sources[0];
         const amount = Math.min(sink.amount, source.amount);
-
-        if (amount > 0.01) {
-            transfers.push({ from: source.name, to: sink.name, amount: roundToCent(amount) });
-        }
-
+        if (amount > 0.01) transfers.push({ from: source.name, to: sink.name, amount: roundToCent(amount) });
         sink.amount -= amount;
         source.amount -= amount;
-
         if (sink.amount < 0.01) sinks.shift();
         if (source.amount < 0.01) sources.shift();
     }
 
-    // Rendering logic
-    let html = `
+    container.innerHTML = `
         <div class="overflow-x-auto">
             <table class="w-full text-sm text-left">
                 <thead class="text-xs text-slate-500 uppercase bg-slate-50">
                     <tr>
                         <th class="p-2 font-semibold">Pot de Répartition</th>
                         <th class="p-2 font-semibold text-right">Solde Réel Agrégé</th>
-                        <th class="p-2 font-semibold text-right">Solde Cible</th>
+                        <th class="p-2 font-semibold text-right">Solde Cible Théorique</th>
                         <th class="p-2 font-semibold text-right">Différence</th>
                     </tr>
                 </thead>
                 <tbody>
-                    ${Object.keys(potActual).map(potName => `
+                    ${Object.keys(potActual).map(potName => {
+                        const initialTarget = potInitialTarget[potName];
+                        const finalTarget = potFinalTarget[potName];
+                        const targetHtml = initialTarget > 0 ? `${formatCurrency(finalTarget)} <br><span class="text-xs text-slate-500">(dont ${formatCurrency(initialTarget)} d'équilibre)</span>` : formatCurrency(finalTarget);
+                        return `
                         <tr class="border-b border-slate-100">
                             <td class="p-2 font-bold">${getRepartitionLabel(potName)}</td>
                             <td class="p-2 text-right">${formatCurrency(potActual[potName])}</td>
-                            <td class="p-2 text-right">${formatCurrency(potTarget[potName])}</td>
+                            <td class="p-2 text-right">${targetHtml}</td>
                             <td class="p-2 text-right font-bold ${potDeltas[potName] >= 0 ? 'text-green-600' : 'text-red-600'}">${formatCurrency(potDeltas[potName])}</td>
                         </tr>
-                    `).join('')}
+                    `}).join('')}
                 </tbody>
             </table>
         </div>
         <div class="mt-6">
-            <h4 class="font-bold text-slate-700">Virements de rééquilibrage recommandés :</h4>
-            ${transfers.length === 0 ? '<p class="text-slate-500 mt-2">Aucun virement nécessaire, les pots sont bien équilibrés.</p>'
+            <h4 class="font-bold text-slate-700">Virements de rattrapage recommandés :</h4>
+            ${transfers.length === 0 ? '<p class="text-slate-500 mt-2">Aucun virement nécessaire.</p>'
             : `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mt-4">
                 ${transfers.map(t => `
                     <div class="p-4 bg-slate-50 rounded-lg flex-grow text-center shadow-sm border">
@@ -866,100 +1104,64 @@ const renderAnnualRebalancing = (transactions) => {
             }
         </div>
     `;
-    container.innerHTML = html;
 };
-// #endregion
 
-// #region Reusable Hierarchical View
-const renderHierarchicalRemainingView = (container, budgetItems, transactionItems) => {
-    if (!container) return;
-
-    const hasBudget = budgetItems && budgetItems.length > 0;
-    const hasTransactions = transactionItems && transactionItems.length > 0;
-
-    if (!hasBudget && !hasTransactions) {
-        container.innerHTML = `<p class="text-center text-slate-400">Aucune donnée à analyser.</p>`;
-        return;
-    }
-
-    const data = {};
-    const relevantTypes = state.config.types.filter(t => !['Revenus', 'Virement'].includes(t));
-
-    const aggregate = (source, targetKey, isBudget) => {
-        source.forEach(item => {
-            const catInfo = isBudget
-                ? state.config.categories.find(c => c.subcategories.includes(item.subcategory))
-                : state.config.categories.find(c => c.name === item.category);
-
-            if (catInfo && relevantTypes.includes(catInfo.type)) {
-                const type = catInfo.type;
-                const category = catInfo.name;
-                const subcategory = item.subcategory;
-
-                if (!data[type]) data[type] = { budgeted: 0, actual: 0, categories: {} };
-                if (!data[type].categories[category]) data[type].categories[category] = { budgeted: 0, actual: 0, subcategories: {} };
-                if (!data[type].categories[category].subcategories[subcategory]) data[type].categories[category].subcategories[subcategory] = { budgeted: 0, actual: 0 };
-
-                data[type].categories[category].subcategories[subcategory][targetKey] += item.amount;
-                data[type].categories[category][targetKey] += item.amount;
-                data[type][targetKey] += item.amount;
-            }
-        });
-    };
-
-    aggregate(budgetItems, 'budgeted', true);
-    aggregate(transactionItems, 'actual', false);
-
-    let html = '';
-    for (const type in data) {
-        const typeData = data[type];
-        const typeRemaining = typeData.budgeted - typeData.actual;
-        html += `<details class="p-3 rounded-lg bg-slate-100/80 mb-2">
-            <summary class="font-bold text-lg flex justify-between items-center">
-                <span>${type}</span>
-                <span class="text-right ${typeRemaining >= 0 ? 'text-slate-800' : 'text-red-600'}">${formatCurrency(typeRemaining)}</span>
-            </summary>
-            <div class="mt-2 pl-4 space-y-2">`;
-
-        for (const category in typeData.categories) {
-            const catData = typeData.categories[category];
-            const remaining = catData.budgeted - catData.actual;
-            const percentage = catData.budgeted > 0 ? (catData.actual / catData.budgeted) * 100 : (catData.actual > 0 ? 100 : 0);
-            const progressColor = percentage > 100 ? 'bg-red-500' : (percentage > 85 ? 'bg-yellow-500' : 'bg-green-500');
-
-            html += `
-                <details class="p-2 rounded-lg bg-white/50">
-                    <summary class="grid grid-cols-2 md:grid-cols-4 items-center font-semibold">
-                        <span class="col-span-1">${category}</span>
-                        <div class="hidden md:block col-span-1 px-2">
-                            <div class="progress-bar h-2"><div class="progress-bar-inner ${progressColor}" style="width: ${Math.min(100, percentage)}%;"></div></div>
-                        </div>
-                        <span class="col-span-1 md:col-span-1 text-right text-sm">
-                            ${formatCurrency(catData.actual)} <span class="text-slate-500">(${percentage.toFixed(0)}%)</span>
-                        </span>
-                        <span class="col-span-1 text-right font-bold ${remaining >= 0 ? 'text-slate-700' : 'text-red-600'}">${formatCurrency(remaining)}</span>
-                    </summary>
-                    <div class="mt-2 pl-4 border-l-2 border-slate-200 text-sm">
-                        ${Object.entries(catData.subcategories).filter(([_, subData]) => subData.budgeted > 0 || subData.actual > 0).map(([subcat, subData]) => {
-                            const subRemaining = subData.budgeted - subData.actual;
-                            return `
-                                <div class="grid grid-cols-2 md:grid-cols-4 items-center py-1">
-                                    <span class="col-span-1 text-slate-600">${subcat}</span>
-                                    <span class="hidden md:block col-span-1"></span>
-                                    <span class="col-span-1 md:col-span-1 text-right text-xs">${formatCurrency(subData.actual)} / ${formatCurrency(subData.budgeted)}</span>
-                                    <span class="col-span-1 text-right font-semibold ${subRemaining >= 0 ? 'text-slate-600' : 'text-red-500'}">${formatCurrency(subRemaining)}</span>
-                                </div>`;
-                        }).join('')}
-                    </div>
-                </details>`;
+const renderTotalBalanceChart = (labels, totalBalance, monthlyFlows) => {
+    const canvas = document.getElementById('total-balance-chart');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (charts.totalBalance) charts.totalBalance.destroy();
+    charts.totalBalance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [
+                { type: 'line', label: 'Solde Total', data: totalBalance, borderColor: '#0284c7', backgroundColor: 'transparent', yAxisID: 'y' },
+                { label: 'Revenus', data: monthlyFlows.income, backgroundColor: COLORS.REVENUS, yAxisID: 'y1' },
+                { label: 'Sorties', data: monthlyFlows.outflows, backgroundColor: COLORS.DEFAULT_EXPENSE, yAxisID: 'y1' }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: { type: 'linear', display: true, position: 'left', title: { display: true, text: 'Solde Total' } },
+                y1: { type: 'linear', display: true, position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: 'Flux Mensuels' } }
+            },
+            plugins: { legend: { position: 'bottom' }, tooltip: { mode: 'index', intersect: false } }
         }
-        html += `</div></details>`;
-    }
-    container.innerHTML = html || `<p class="text-center text-slate-400">Aucune dépense à analyser.</p>`;
+    });
+};
+
+const renderAccountEvolutionChart = (labels, accountEvolution) => {
+    const canvas = document.getElementById('account-evolution-chart');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (charts.accountEvolution) charts.accountEvolution.destroy();
+    const accountColors = ['#0284c7', '#f59e0b', '#4d7c0f', '#dc2626', '#9333ea'];
+    charts.accountEvolution = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: Object.keys(accountEvolution).map((accountName, index) => ({
+                label: accountName,
+                data: accountEvolution[accountName],
+                borderColor: accountColors[index % accountColors.length],
+                fill: false,
+            }))
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: { y: { title: { display: true, text: 'Solde du Compte' } } },
+            plugins: { legend: { position: 'bottom' }, tooltip: { mode: 'index', intersect: false } }
+        }
+    });
 };
 // #endregion
 
-// #region Config, Docs, Specs
+
+// #region Config
 const renderConfig = () => {
     const p1Input = document.getElementById('person1-name');
     const p2Input = document.getElementById('person2-name');
@@ -1015,8 +1217,7 @@ const renderConfig = () => {
         });
     }
 };
-
-
+// #endregion
 // #region Modals & Forms
 const populateFormDropdowns = (formIdPrefix) => {
     const categorySelect = document.getElementById(`${formIdPrefix}-category`);
@@ -1031,46 +1232,34 @@ const populateFormDropdowns = (formIdPrefix) => {
     if (!categorySelect) return;
 
     const currentCategory = categorySelect.value;
-    // Now includes all categories
-    categorySelect.innerHTML = state.config.categories.map(c => `<option value="${c.name}" ${c.name === currentCategory ? 'selected' : ''}>${c.name}</option>`).join('');
+    const availableCategories = state.config.categories.filter(c => c.type !== 'Virement');
+    categorySelect.innerHTML = availableCategories.map(c => `<option value="${c.name}" ${c.name === currentCategory ? 'selected' : ''}>${c.name}</option>`).join('');
 
     const accountOptions = state.config.accounts.map(a => `<option value="${a.name}">${a.name}</option>`).join('');
     fromAccountSelect.innerHTML = accountOptions;
     toAccountSelect.innerHTML = accountOptions;
-
     authorSelect.innerHTML = state.config.people.map(p => `<option value="${p}">${p}</option>`).join('');
 
     const updateSubcategoriesAndFields = () => {
         const selectedCategoryName = categorySelect.value;
         const category = state.config.categories.find(c => c.name === selectedCategoryName);
         subcategorySelect.innerHTML = category ? category.subcategories.map(sc => `<option value="${sc}">${sc}</option>`).join('') : '';
-
         if (category) {
             const isRevenue = category.type === 'Revenus';
-            const isTransfer = category.type === 'Virements Internes';
-
-            // Handle field visibility and state
             fromAccountSelect.disabled = isRevenue;
-            toAccountSelect.disabled = !isRevenue && !isTransfer;
-            authorContainer.style.display = isTransfer ? 'none' : 'block';
-            repartitionContainer.style.display = isTransfer ? 'none' : 'block';
-
-            // Set account options based on type
+            toAccountSelect.disabled = !isRevenue;
+            authorContainer.style.display = 'block';
+            repartitionContainer.style.display = 'block';
             if (isRevenue) {
                 fromAccountSelect.innerHTML = `<option>Externe</option>`;
                 fromAccountSelect.value = 'Externe';
                 toAccountSelect.innerHTML = accountOptions;
-            } else if (isTransfer) {
-                fromAccountSelect.innerHTML = accountOptions;
-                toAccountSelect.innerHTML = accountOptions;
-            } else { // Standard expense
+            } else {
                 toAccountSelect.innerHTML = `<option>Externe</option>`;
                 toAccountSelect.value = 'Externe';
                 fromAccountSelect.innerHTML = accountOptions;
             }
-            
-            // Pre-fill repartition based on selected fromAccount for expenses
-            if (!isRevenue && !isTransfer) {
+            if (!isRevenue) {
                 const fromAccountName = fromAccountSelect.value;
                 const fromAccountConfig = state.config.accounts.find(a => a.name === fromAccountName);
                 if (fromAccountConfig) {
@@ -1081,57 +1270,46 @@ const populateFormDropdowns = (formIdPrefix) => {
             }
         }
     };
-    
+
     const handleFromAccountChange = () => {
         const selectedAccountName = fromAccountSelect.value;
         const account = state.config.accounts.find(a => a.name === selectedAccountName);
         const category = state.config.categories.find(c => c.name === categorySelect.value);
-        if (account && category && category.type !== 'Revenus' && category.type !== 'Virements Internes') {
+        if (account && category && category.type !== 'Revenus') {
             repartitionSelect.value = account.repartition;
         }
     };
 
     categorySelect.addEventListener('change', updateSubcategoriesAndFields);
     fromAccountSelect.addEventListener('change', handleFromAccountChange);
-    
     updateSubcategoriesAndFields();
 };
 
-const openEditTransactionModal = (transactionId) => {
+const openTransactionModal = (transactionId) => {
     const modal = document.getElementById('edit-transaction-modal');
     if (!modal) return;
-    const transaction = state.transactions.find(t => t.id === transactionId);
-    if (!transaction) return;
-
-    // Populate original form
-    document.getElementById('edit-trans-id').value = transaction.id;
-    document.getElementById('edit-trans-date').value = transaction.date;
-    document.getElementById('edit-trans-desc').value = transaction.description;
-    document.getElementById('edit-trans-amount').value = transaction.amount;
+    const form = document.getElementById('edit-transaction-form');
+    form.reset();
+    const transaction = transactionId ? state.transactions.find(t => t.id === transactionId) : null;
+    document.querySelector('#edit-transaction-modal h3').textContent = transaction ? 'Éditer la Transaction' : 'Ajouter une Opération';
+    document.getElementById('delete-transaction-btn').style.display = transaction ? 'block' : 'none';
+    document.getElementById('edit-trans-id').value = transaction ? transaction.id : '';
     populateFormDropdowns('edit-trans');
-    document.getElementById('edit-trans-category').value = transaction.category;
-    document.getElementById('edit-trans-category').dispatchEvent(new Event('change'));
-    document.getElementById('edit-trans-subcategory').value = transaction.subcategory;
-    document.getElementById('edit-trans-from-account').value = transaction.fromAccount;
-    document.getElementById('edit-trans-to-account').value = transaction.toAccount;
-    document.getElementById('edit-trans-author').value = transaction.author;
-    document.getElementById('edit-trans-repartition').value = transaction.repartition;
-
-    // Populate alternative form
-    document.getElementById('edit-trans-id-alt').value = transaction.id;
-    document.getElementById('edit-trans-date-alt').value = transaction.date;
-    document.getElementById('edit-trans-desc-alt').value = transaction.description;
-    document.getElementById('edit-trans-amount-alt').value = transaction.amount;
-    populateFormDropdowns('edit-trans-alt');
-    document.getElementById('edit-trans-category-alt').value = transaction.category;
-    document.getElementById('edit-trans-category-alt').dispatchEvent(new Event('change'));
-    document.getElementById('edit-trans-subcategory-alt').value = transaction.subcategory;
-    document.getElementById('edit-trans-from-account-alt').value = transaction.fromAccount;
-    document.getElementById('edit-trans-to-account-alt').value = transaction.toAccount;
-    document.getElementById('edit-trans-author-alt').value = transaction.author;
-    document.getElementById('edit-trans-repartition-alt').value = transaction.repartition;
-
-
+    if (transaction) {
+        document.getElementById('edit-trans-date').value = transaction.date;
+        document.getElementById('edit-trans-desc').value = transaction.description;
+        document.getElementById('edit-trans-amount').value = transaction.amount;
+        document.getElementById('edit-trans-category').value = transaction.category;
+        document.getElementById('edit-trans-category').dispatchEvent(new Event('change'));
+        document.getElementById('edit-trans-subcategory').value = transaction.subcategory;
+        document.getElementById('edit-trans-from-account').value = transaction.fromAccount;
+        document.getElementById('edit-trans-to-account').value = transaction.toAccount;
+        document.getElementById('edit-trans-author').value = transaction.author;
+        document.getElementById('edit-trans-repartition').value = transaction.repartition;
+    } else {
+        document.getElementById('edit-trans-date').valueAsDate = new Date();
+        document.getElementById('edit-trans-category').dispatchEvent(new Event('change'));
+    }
     modal.classList.remove('hidden');
 };
 
@@ -1139,62 +1317,70 @@ const closeEditTransactionModal = () => {
     const modal = document.getElementById('edit-transaction-modal');
     if (modal) modal.classList.add('hidden');
 };
-// #endregion
 
+const openTransferModal = (transferId) => {
+    const modal = document.getElementById('edit-transfer-modal');
+    if (!modal) return;
+    const form = document.getElementById('edit-transfer-form');
+    form.reset();
+    const transfer = transferId ? state.transactions.find(t => t.id === transferId) : null;
+    document.querySelector('#edit-transfer-modal h3').textContent = transfer ? 'Éditer le Virement' : 'Ajouter un Virement';
+    document.getElementById('delete-transfer-btn').style.display = transfer ? 'block' : 'none';
+    document.getElementById('edit-transfer-id').value = transfer ? transfer.id : '';
 
-// --- Chart Rendering ---
-const destroyAllCharts = () => {
-    Object.values(charts).forEach(chart => {
-        if (chart) chart.destroy();
-    });
-};
+    const fromSelect = document.getElementById('edit-transfer-from-account');
+    const toSelect = document.getElementById('edit-transfer-to-account');
+    const authorSelect = document.getElementById('edit-transfer-author');
+    const categorySelect = document.getElementById('edit-transfer-category');
+    const subcategorySelect = document.getElementById('edit-transfer-subcategory');
 
-const renderAnnualCharts = (transactions) => {
-    // This function is intentionally left empty as per user request.
-};
+    const accountOptions = state.config.accounts.map(a => `<option value="${a.name}">${a.name}</option>`).join('');
+    fromSelect.innerHTML = accountOptions;
+    toSelect.innerHTML = accountOptions;
+    authorSelect.innerHTML = state.config.people.map(p => `<option value="${p}">${p}</option>`).join('');
 
-const renderDashboardCharts = (transactions) => {
-    // This function is intentionally left empty as per user request.
-};
+    const transferCategories = state.config.categories.filter(c => c.type === 'Virement');
+    categorySelect.innerHTML = transferCategories.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
 
-const renderUnifiedDashboardCharts = (transactions, budgetItems) => {
-    destroyAllCharts();
-    const isAnnual = state.dashboardPeriod === 'annual';
+    const updateSubcategories = () => {
+        const cat = transferCategories.find(c => c.name === categorySelect.value);
+        subcategorySelect.innerHTML = cat ? cat.subcategories.map(sc => `<option value="${sc}">${sc}</option>`).join('') : '';
+        handleSubcategoryChange();
+    };
+    const handleSubcategoryChange = () => {
+        if (subcategorySelect.value === '(Rééquilibrage)') {
+            fromSelect.innerHTML = `<option value="Externe">Externe</option>`;
+            fromSelect.value = 'Externe';
+            fromSelect.disabled = true;
+        } else {
+            fromSelect.innerHTML = accountOptions;
+            fromSelect.disabled = false;
+        }
+    };
 
-    // Chart Slot 1: Income Details (Monthly) vs. Annual Income Breakdown (Annual)
-    const title1 = document.getElementById('chart-title-1');
-    const slot1 = document.getElementById('chart-slot-1');
-    slot1.innerHTML = ''; // Clear previous content
-    if (isAnnual) {
-        title1.textContent = 'Répartition des Revenus Annuels';
-        const canvas = document.createElement('canvas');
-        slot1.appendChild(canvas);
-        // renderAnnualIncomeBreakdownChart(canvas.getContext('2d'), transactions);
+    categorySelect.addEventListener('change', updateSubcategories);
+    subcategorySelect.addEventListener('change', handleSubcategoryChange);
+
+    if (transfer) {
+        document.getElementById('edit-transfer-date').value = transfer.date;
+        document.getElementById('edit-transfer-desc').value = transfer.description;
+        document.getElementById('edit-transfer-amount').value = transfer.amount;
+        fromSelect.value = transfer.fromAccount;
+        toSelect.value = transfer.toAccount;
+        authorSelect.value = transfer.author;
+        categorySelect.value = transfer.category;
+        updateSubcategories();
+        subcategorySelect.value = transfer.subcategory;
+        handleSubcategoryChange();
     } else {
-        title1.textContent = 'Détail des Revenus';
-        renderDashboardIncomeDetails(slot1, transactions); // This function now appends to the provided slot
+        document.getElementById('edit-transfer-date').valueAsDate = new Date();
+        updateSubcategories();
     }
+    modal.classList.remove('hidden');
+};
 
-    // Chart Slot 2: Outflows by Type
-    const title2 = document.getElementById('chart-title-2');
-    title2.textContent = isAnnual ? 'Composition des Dépenses Annuelles' : 'Répartition des Sorties par Type';
-    // renderOutflowByTypeChart(document.getElementById('chart-canvas-2').getContext('2d'), transactions);
-
-
-    // Chart Slot 3: Category Breakdown (Monthly) vs. Monthly Flows (Annual)
-    const title3 = document.getElementById('chart-title-3');
-    const canvas3 = document.getElementById('chart-canvas-3');
-    if (isAnnual) {
-        title3.textContent = 'Flux Mensuels (Revenus vs Sorties)';
-        // renderMonthlyFlowsChart(canvas3.getContext('2d'), transactions);
-    } else {
-        title3.textContent = 'Dépenses par Catégorie';
-        // renderCategorySpendChart(canvas3.getContext('2d'), transactions);
-    }
-
-    // Chart Slot 4: Personal Breakdown
-    const title4 = document.getElementById('chart-title-4');
-    title4.textContent = 'Bilan par Personne';
-    // renderPersonalBreakdownChart(document.getElementById('chart-canvas-4').getContext('2d'), transactions, budgetItems);
+const closeEditTransferModal = () => {
+    const modal = document.getElementById('edit-transfer-modal');
+    if (modal) modal.classList.add('hidden');
 };
 // #endregion

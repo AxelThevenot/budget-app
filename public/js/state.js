@@ -3,10 +3,25 @@ let state = {
     currentView: 'dashboard',
     currentMonth: 'Juillet 2025',
     dashboardPeriod: 'monthly', // 'monthly' or 'annual'
+    transactionsViewPeriod: 'monthly', // 'monthly' or 'annual'
     planningLocked: {},
     dashboardFilters: {
         person: 'all',
-        accounts: [],
+        account: 'all',
+        text: '',
+        category: 'all',
+        repartition: 'all',
+    },
+    transactionFilters: {
+        text: '',
+        person: 'all',
+        account: 'all',
+        category: 'all',
+        repartition: 'all',
+    },
+    dashboardChartState: {
+        selectedType: null,
+        selectedCategory: null,
     },
     config: {
         people: ['Spooky', 'Ada'],
@@ -30,8 +45,8 @@ let state = {
             { type: 'Dépenses Variables', name: 'Enfants', subcategories: ['Frais de garde', 'Scolarité', 'Activités extra-scolaires', 'Vêtements & Jouets'] },
             { type: 'Dépenses Variables', name: 'Divers', subcategories: ['Frais Bancaires', 'Abonnements (Streaming, etc)', 'Dons'] },
             { type: 'Crédits / Dettes', name: 'Remboursements', subcategories: ['Crédit Immobilier', 'Crédit Auto', 'Crédit Consommation', 'Dette Familiale'] },
-            { type: 'Epargne & Investissement', name: 'Placements & Provisions', subcategories: ['Livret A', 'PEA', 'Assurance Vie', 'Épargne Retraite', 'Provision Impôts', 'Provision Vacances'] },
-            { type: 'Virement', name: 'Virements Internes', subcategories: ['Rattrapage', 'Versement Initial', 'Rééquilibrage'] },
+            { type: 'Epargne & Investissement', name: 'Placements & Provisions', subcategories: ['Livret A', 'PEA', 'Assurance Vie', 'Épargne Retraite', 'Provision Impôts', 'Provision Vacances', '(Autres)'] },
+            { type: 'Virement', name: 'Virements Internes', subcategories: ['Versement Initial', 'Rattrapage', '(Rééquilibrage)', '(Autres)'] },
         ]
     },
     transactions: [
@@ -49,9 +64,9 @@ let state = {
         { id: 1659358800020, date: '2025-07-28', description: 'Virement Épargne Externe Spooky', amount: 300, category: 'Placements & Provisions', subcategory: 'Livret A', fromAccount: 'Compte Boursorama Spooky', toAccount: 'Externe', author: 'Spooky', repartition: 'Personnel P1' },
         { id: 1659358800021, date: '2025-07-28', description: 'Virement Épargne Externe Ada', amount: 200, category: 'Placements & Provisions', subcategory: 'Livret A', fromAccount: 'Compte Société Générale Ada', toAccount: 'Externe', author: 'Ada', repartition: 'Personnel P2' },
         // Virements
-        { id: 1659358800003, date: '2025-07-02', description: 'Versement commun', amount: 1500, category: 'Virements Internes', subcategory: 'Versement Initial', fromAccount: 'Compte Boursorama Spooky', toAccount: 'Compte Commun Boursorama', author: 'Spooky', repartition: 'EGAL' },
-        { id: 1659358800004, date: '2025-07-02', description: 'Versement commun', amount: 1000, category: 'Virements Internes', subcategory: 'Versement Initial', fromAccount: 'Compte Société Générale Ada', toAccount: 'Compte Commun Boursorama', author: 'Ada', repartition: 'EGAL' },
-        { id: 1659358800019, date: '2025-07-25', description: 'Rattrapage Courses', amount: 50, category: 'Virements Internes', subcategory: 'Rattrapage', fromAccount: 'Compte Boursorama Spooky', toAccount: 'Compte Société Générale Ada', author: 'Spooky', repartition: 'EGAL' },
+        { id: 1659358800003, date: '2025-07-02', description: 'Versement commun', amount: 1500, category: 'Virements Internes', subcategory: 'Versement Initial', fromAccount: 'Compte Boursorama Spooky', toAccount: 'Compte Commun Boursorama', author: 'Spooky', repartition: 'N/A' },
+        { id: 1659358800004, date: '2025-07-02', description: 'Versement commun', amount: 1000, category: 'Virements Internes', subcategory: 'Versement Initial', fromAccount: 'Compte Société Générale Ada', toAccount: 'Compte Commun Boursorama', author: 'Ada', repartition: 'N/A' },
+        { id: 1659358800019, date: '2025-07-25', description: 'Rattrapage Courses', amount: 50, category: 'Virements Internes', subcategory: 'Rattrapage', fromAccount: 'Compte Boursorama Spooky', toAccount: 'Compte Société Générale Ada', author: 'Spooky', repartition: 'N/A' },
 
         // --- Août 2025 ---
         // Revenus
@@ -67,8 +82,12 @@ let state = {
         { id: 1659358800017, date: '2025-08-28', description: 'Virement Épargne Externe Spooky', amount: 400, category: 'Placements & Provisions', subcategory: 'Assurance Vie', fromAccount: 'Compte Boursorama Spooky', toAccount: 'Externe', author: 'Spooky', repartition: 'Personnel P1' },
         { id: 1659358800018, date: '2025-08-28', description: 'Virement Épargne Externe Ada', amount: 300, category: 'Placements & Provisions', subcategory: 'PEA', fromAccount: 'Compte Société Générale Ada', toAccount: 'Externe', author: 'Ada', repartition: 'Personnel P2' },
         // Virements
-        { id: 1659358800022, date: '2025-08-02', description: 'Versement commun', amount: 1620, category: 'Virements Internes', subcategory: 'Versement Initial', fromAccount: 'Compte Boursorama Spooky', toAccount: 'Compte Commun Boursorama', author: 'Spooky', repartition: 'EGAL' },
-        { id: 1659358800023, date: '2025-08-02', description: 'Versement commun', amount: 1080, category: 'Virements Internes', subcategory: 'Versement Initial', fromAccount: 'Compte Société Générale Ada', toAccount: 'Compte Commun Boursorama', author: 'Ada', repartition: 'EGAL' },
+        { id: 1659358800022, date: '2025-01-01', description: 'Sole', amount: 1000, category: 'Virements Internes', subcategory: '(Rééquilibrage)', fromAccount: 'Externe', toAccount: 'Compte Boursorama Spooky', author: 'Spooky', repartition: 'N/A' },
+        { id: 1659358800022, date: '2025-01-01', description: 'Sole', amount: 1000, category: 'Virements Internes', subcategory: '(Rééquilibrage)', fromAccount: 'Externe', toAccount: 'Compte Société Générale Ada', author: 'Ada', repartition: 'N/A' },
+        { id: 1659358800022, date: '2025-01-01', description: 'Sole', amount: 3000, category: 'Virements Internes', subcategory: '(Rééquilibrage)', fromAccount: 'Externe', toAccount: 'Compte Commun Boursorama', author: 'Spooky', repartition: 'N/A' },
+        { id: 1659358800022, date: '2025-06-01', description: 'Sole', amount: -2000, category: 'Virements Internes', subcategory: '(Rééquilibrage)', fromAccount: 'Externe', toAccount: 'Compte Commun Boursorama', author: 'Spooky', repartition: 'N/A' },
+        { id: 1659358800023, date: '2025-08-02', description: 'Versement commun', amount: 1620, category: 'Virements Internes', subcategory: 'Versement Initial', fromAccount: 'Compte Boursorama Spooky', toAccount: 'Compte Commun Boursorama', author: 'Spooky', repartition: 'N/A' },
+        { id: 1659358800024, date: '2025-08-02', description: 'Versement commun', amount: 1080, category: 'Virements Internes', subcategory: 'Versement Initial', fromAccount: 'Compte Société Générale Ada', toAccount: 'Compte Commun Boursorama', author: 'Ada', repartition: 'N/A' },
     ],
     budgets: {
         "Juillet 2025": [
@@ -103,11 +122,14 @@ let state = {
 };
 
 let charts = {
+    // Dashboard
     personalBreakdown: null,
-    annualIncomeExpenses: null,
-    annualExpenseType: null,
-    dashboardType: null,
-    dashboardCategory: null,
+    typeSpend: null,
+    categoryDrilldown: null,
+    subcategoryDrilldown: null,
+    // Accounts
+    totalBalance: null,
+    accountEvolution: null,
 };
 
 const COLORS = {
