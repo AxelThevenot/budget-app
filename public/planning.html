@@ -7,7 +7,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
-    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="/css/styles.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -16,7 +16,8 @@
 
     <div id="app" class="container mx-auto p-4 md:p-6 lg:p-8 max-w-7xl">
 
-        <header class="mb-8">
+        <header class="mb-8 relative">
+            <a href="/home" class="absolute top-0 right-0 btn btn-primary text-sm">‹ Retour à l'accueil</a>
             <h1 class="text-3xl md:text-4xl font-bold text-slate-900">Tableau de Bord Budgétaire</h1>
             <p class="text-slate-500 mt-1">Gérez les finances de votre foyer avec clarté et simplicité.</p>
         </header>
@@ -321,166 +322,135 @@
         </main>
     </div>
 
-    <!-- Edit Transaction Modal -->
-    <div id="edit-transaction-modal" class="modal-overlay fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-50">
-        <div class="card w-full max-w-md">
-            <h3 class="text-xl font-bold mb-4">Éditer la Transaction</h3>
-            <form id="edit-transaction-form" class="space-y-4">
-                <input type="hidden" id="edit-trans-id">
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
-                    <div class="md:col-span-2">
-                        <label for="edit-trans-desc" class="text-sm font-semibold">Description</label>
-                        <input type="text" id="edit-trans-desc" class="w-full p-2 border rounded-lg mt-1" required>
+    <!-- MODALS MOVED OUTSIDE OF #app CONTAINER TO PREVENT STACKING ISSUES -->
+    <div id="edit-transaction-modal" class="modal-overlay hidden">
+        <div class="modal-container">
+            <div class="modal-header">
+                <h2 class="text-xl font-bold">Éditer la Transaction</h2>
+                <button id="close-edit-transaction-modal-btn" class="text-slate-500 hover:text-slate-800">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="edit-transaction-form" class="space-y-4">
+                    <input type="hidden" id="edit-trans-id">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+                        <div class="md:col-span-2">
+                            <label for="edit-trans-desc" class="text-sm font-semibold">Description</label>
+                            <input type="text" id="edit-trans-desc" class="w-full p-2 border rounded-lg mt-1" required>
+                        </div>
+                        <div>
+                            <label for="edit-trans-amount" class="text-sm font-semibold">Montant</label>
+                            <input type="number" id="edit-trans-amount" step="0.01" class="w-full p-2 border rounded-lg mt-1" required>
+                        </div>
+                        <div>
+                            <label for="edit-trans-date" class="text-sm font-semibold">Date</label>
+                            <input type="date" id="edit-trans-date" class="w-full p-2 border rounded-lg mt-1" required>
+                        </div>
+                        <div class="md:col-span-2">
+                            <label for="edit-trans-category" class="text-sm font-semibold">Catégorie</label>
+                            <select id="edit-trans-category" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
+                        </div>
+                        <div>
+                            <label for="edit-trans-subcategory" class="text-sm font-semibold">Sous-catégorie</label>
+                            <select id="edit-trans-subcategory" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
+                        </div>
+                        <div id="edit-trans-author-container">
+                            <label for="edit-trans-author" class="text-sm font-semibold">Auteur</label>
+                            <select id="edit-trans-author" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
+                        </div>
+                        <div>
+                            <label for="edit-trans-from-account" class="text-sm font-semibold">Du Compte</label>
+                            <select id="edit-trans-from-account" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
+                        </div>
+                        <div>
+                            <label for="edit-trans-to-account" class="text-sm font-semibold">Au Compte</label>
+                            <select id="edit-trans-to-account" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
+                        </div>
+                        <div class="md:col-span-2" id="edit-trans-repartition-container">
+                            <label for="edit-trans-repartition" class="text-sm font-semibold">Répartition</label>
+                            <select id="edit-trans-repartition" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
+                        </div>
                     </div>
-                    <div>
-                        <label for="edit-trans-amount" class="text-sm font-semibold">Montant</label>
-                        <input type="number" id="edit-trans-amount" step="0.01" class="w-full p-2 border rounded-lg mt-1" required>
-                    </div>
-                    <div>
-                        <label for="edit-trans-date" class="text-sm font-semibold">Date</label>
-                        <input type="date" id="edit-trans-date" class="w-full p-2 border rounded-lg mt-1" required>
-                    </div>
-                    <div class="md:col-span-2">
-                        <label for="edit-trans-category" class="text-sm font-semibold">Catégorie</label>
-                        <select id="edit-trans-category" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
-                    </div>
-                    <div>
-                        <label for="edit-trans-subcategory" class="text-sm font-semibold">Sous-catégorie</label>
-                        <select id="edit-trans-subcategory" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
-                    </div>
-                    <div id="edit-trans-author-container">
-                        <label for="edit-trans-author" class="text-sm font-semibold">Auteur</label>
-                        <select id="edit-trans-author" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
-                    </div>
-                    <div>
-                        <label for="edit-trans-from-account" class="text-sm font-semibold">Du Compte</label>
-                        <select id="edit-trans-from-account" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
-                    </div>
-                    <div>
-                        <label for="edit-trans-to-account" class="text-sm font-semibold">Au Compte</label>
-                        <select id="edit-trans-to-account" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
-                    </div>
-                    <div class="md:col-span-2" id="edit-trans-repartition-container">
-                        <label for="edit-trans-repartition" class="text-sm font-semibold">Répartition</label>
-                        <select id="edit-trans-repartition" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
-                    </div>
-                </div>
-                <div class="flex justify-between items-center pt-4">
-                    <button type="button" id="delete-transaction-btn" class="bg-red-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-700 transition-colors">Supprimer</button>
-                    <div>
-                        <button type="button" id="cancel-edit-btn" class="bg-slate-200 text-slate-800 font-bold py-2 px-4 rounded-lg hover:bg-slate-300 transition-colors mr-2">Annuler</button>
-                        <button type="submit" class="bg-lime-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-lime-800 transition-colors">Sauvegarder</button>
-                    </div>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Edit Transfer Modal -->
-    <div id="edit-transfer-modal" class="modal-overlay fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-50">
-        <div class="card w-full max-w-md">
-            <h3 class="text-xl font-bold mb-4">Éditer le Virement</h3>
-            <form id="edit-transfer-form" class="space-y-4">
-                <input type="hidden" id="edit-transfer-id">
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
-                    <div class="md:col-span-2">
-                        <label for="edit-transfer-desc" class="text-sm font-semibold">Description</label>
-                        <input type="text" id="edit-transfer-desc" class="w-full p-2 border rounded-lg mt-1" required>
-                    </div>
-                    <div>
-                        <label for="edit-transfer-amount" class="text-sm font-semibold">Montant</label>
-                        <input type="number" id="edit-transfer-amount" step="0.01" class="w-full p-2 border rounded-lg mt-1" required>
-                    </div>
-                    <div>
-                        <label for="edit-transfer-date" class="text-sm font-semibold">Date</label>
-                        <input type="date" id="edit-transfer-date" class="w-full p-2 border rounded-lg mt-1" required>
-                    </div>
-                    <div>
-                        <label for="edit-transfer-category" class="text-sm font-semibold">Catégorie</label>
-                        <select id="edit-transfer-category" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
-                    </div>
-                    <div>
-                        <label for="edit-transfer-subcategory" class="text-sm font-semibold">Sous-catégorie</label>
-                        <select id="edit-transfer-subcategory" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
-                    </div>
-                    <div>
-                        <label for="edit-transfer-from-account" class="text-sm font-semibold">Du Compte</label>
-                        <select id="edit-transfer-from-account" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
-                    </div>
-                    <div>
-                        <label for="edit-transfer-to-account" class="text-sm font-semibold">Au Compte</label>
-                        <select id="edit-transfer-to-account" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
-                    </div>
-                    <div class="md:col-span-2">
-                        <label for="edit-transfer-author" class="text-sm font-semibold">Auteur du virement</label>
-                        <select id="edit-transfer-author" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
-                    </div>
-                </div>
-                <div class="flex justify-between items-center pt-4">
-                    <button type="button" id="delete-transfer-btn" class="bg-red-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-700 transition-colors">Supprimer</button>
-                    <div>
-                        <button type="button" id="cancel-edit-transfer-btn" class="bg-slate-200 text-slate-800 font-bold py-2 px-4 rounded-lg hover:bg-slate-300 transition-colors mr-2">Annuler</button>
-                        <button type="submit" class="bg-sky-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-sky-800 transition-colors">Sauvegarder</button>
-                    </div>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Generic Modal for Confirmations/Alerts -->
-    <div id="generic-modal" class="modal-overlay fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-50">
-        <div class="card w-full max-w-sm text-center">
-            <p id="generic-modal-text" class="text-lg mb-6"></p>
-            <div id="generic-modal-actions">
-                <!-- Buttons will be injected here -->
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" id="delete-transaction-btn" class="btn btn-danger mr-auto">Supprimer</button>
+                <button type="button" id="cancel-edit-btn" class="btn btn-secondary">Annuler</button>
+                <button type="submit" form="edit-transaction-form" class="btn btn-primary">Sauvegarder</button>
             </div>
         </div>
     </div>
 
-    <script src="js/state.js"></script>
-    <script src="js/app.js"></script>
-    <script src="js/ui.js"></script>
-</body>
-</html>
-<!-- Edit Transfer Modal -->
-    <div id="edit-transfer-modal" class="modal-overlay fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-50">
-        <div class="card w-full max-w-md">
-            <h3 class="text-xl font-bold mb-4">Éditer le Virement</h3>
-            <form id="edit-transfer-form" class="space-y-4">
-                <input type="hidden" id="edit-transfer-id">
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
-                    <div class="md:col-span-2">
-                        <label for="edit-transfer-desc" class="text-sm font-semibold">Description</label>
-                        <input type="text" id="edit-transfer-desc" class="w-full p-2 border rounded-lg mt-1" required>
+    <div id="edit-transfer-modal" class="modal-overlay hidden">
+        <div class="modal-container">
+            <div class="modal-header">
+                <h2 class="text-xl font-bold">Éditer le Virement</h2>
+                <button id="close-edit-transfer-modal-btn" class="text-slate-500 hover:text-slate-800">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="edit-transfer-form" class="space-y-4">
+                    <input type="hidden" id="edit-transfer-id">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+                        <div class="md:col-span-2">
+                            <label for="edit-transfer-desc" class="text-sm font-semibold">Description</label>
+                            <input type="text" id="edit-transfer-desc" class="w-full p-2 border rounded-lg mt-1" required>
+                        </div>
+                        <div>
+                            <label for="edit-transfer-amount" class="text-sm font-semibold">Montant</label>
+                            <input type="number" id="edit-transfer-amount" step="0.01" class="w-full p-2 border rounded-lg mt-1" required>
+                        </div>
+                        <div>
+                            <label for="edit-transfer-date" class="text-sm font-semibold">Date</label>
+                            <input type="date" id="edit-transfer-date" class="w-full p-2 border rounded-lg mt-1" required>
+                        </div>
+                        <div>
+                            <label for="edit-transfer-category" class="text-sm font-semibold">Catégorie</label>
+                            <select id="edit-transfer-category" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
+                        </div>
+                        <div>
+                            <label for="edit-transfer-subcategory" class="text-sm font-semibold">Sous-catégorie</label>
+                            <select id="edit-transfer-subcategory" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
+                        </div>
+                        <div>
+                            <label for="edit-transfer-from-account" class="text-sm font-semibold">Du Compte</label>
+                            <select id="edit-transfer-from-account" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
+                        </div>
+                        <div>
+                            <label for="edit-transfer-to-account" class="text-sm font-semibold">Au Compte</label>
+                            <select id="edit-transfer-to-account" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
+                        </div>
+                        <div class="md:col-span-2">
+                            <label for="edit-transfer-author" class="text-sm font-semibold">Auteur du virement</label>
+                            <select id="edit-transfer-author" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
+                        </div>
                     </div>
-                    <div>
-                        <label for="edit-transfer-amount" class="text-sm font-semibold">Montant</label>
-                        <input type="number" id="edit-transfer-amount" step="0.01" class="w-full p-2 border rounded-lg mt-1" required>
-                    </div>
-                    <div>
-                        <label for="edit-transfer-date" class="text-sm font-semibold">Date</label>
-                        <input type="date" id="edit-transfer-date" class="w-full p-2 border rounded-lg mt-1" required>
-                    </div>
-                    <div>
-                        <label for="edit-transfer-from-account" class="text-sm font-semibold">Du Compte</label>
-                        <select id="edit-transfer-from-account" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
-                    </div>
-                    <div>
-                        <label for="edit-transfer-to-account" class="text-sm font-semibold">Au Compte</label>
-                        <select id="edit-transfer-to-account" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
-                    </div>
-                    <div class="md:col-span-2">
-                        <label for="edit-transfer-author" class="text-sm font-semibold">Auteur du virement</label>
-                        <select id="edit-transfer-author" class="w-full p-2 border rounded-lg bg-slate-50 mt-1" required></select>
-                    </div>
-                </div>
-                <div class="flex justify-between items-center pt-4">
-                    <button type="button" id="delete-transfer-btn" class="bg-red-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-700 transition-colors">Supprimer</button>
-                    <div>
-                        <button type="button" id="cancel-edit-transfer-btn" class="bg-slate-200 text-slate-800 font-bold py-2 px-4 rounded-lg hover:bg-slate-300 transition-colors mr-2">Annuler</button>
-                        <button type="submit" class="bg-sky-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-sky-800 transition-colors">Sauvegarder</button>
-                    </div>
-                </div>
-            </form>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" id="delete-transfer-btn" class="btn btn-danger mr-auto">Supprimer</button>
+                <button type="button" id="cancel-edit-transfer-btn" class="btn btn-secondary">Annuler</button>
+                <button type="submit" form="edit-transfer-form" class="btn btn-primary">Sauvegarder</button>
+            </div>
         </div>
     </div>
+
+    <div id="generic-modal" class="modal-overlay hidden">
+        <div class="modal-container">
+            <div class="modal-body">
+                <p id="generic-modal-text" class="text-lg mb-6 text-center"></p>
+                <div id="generic-modal-actions" class="flex justify-center gap-4">
+                    <!-- Buttons will be injected here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/state.js"></script>
+    <script src="/js/app.js"></script>
+    <script src="/js/ui.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+    <script src="/js/firebase-config.js"></script>
+    <script src="/js/auth.js"></script>
+</body>
+</html>

@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Accueil - Budget App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/css/styles.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="bg-slate-50">
+
+    <div class="container mx-auto p-4 md:p-6 lg:p-8 max-w-4xl">
+        <header class="flex justify-between items-center mb-8">
+            <div>
+                <h1 class="text-3xl md:text-4xl font-bold text-slate-900">Mes Plannings</h1>
+                <p class="text-slate-500 mt-1">Sélectionnez un planning à gérer ou créez-en un nouveau.</p>
+            </div>
+            <a href="#" onclick="signOut()" class="text-sm text-slate-600 hover:text-slate-900">Déconnexion</a>
+        </header>
+
+        <main>
+            <div class="mb-8">
+                <button id="new-planning-btn" class="btn btn-primary">
+                    + Créer un nouveau planning
+                </button>
+            </div>
+
+            <h2 class="text-2xl font-bold text-slate-800 mb-4">Mes Plannings</h2>
+            <div id="my-plannings-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+
+            <h2 class="text-2xl font-bold text-slate-800 mt-8 mb-4">Plannings Partagés avec moi</h2>
+            <div id="shared-plannings-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+        </main>
+    </div>
+
+    <!-- Modal pour Créer/Éditer/Partager un Planning -->
+    <div id="planning-modal" class="modal-overlay hidden">
+        <div class="modal-container">
+            <div class="modal-header">
+                <h2 id="modal-title" class="text-2xl font-bold">Créer un nouveau planning</h2>
+                <button id="close-planning-modal-btn" class="text-slate-500 hover:text-slate-800">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="planning-form">
+                    <input type="hidden" id="planning-id">
+
+                    <div>
+                        <label for="planning-name" class="label">Nom du planning</label>
+                        <input type="text" id="planning-name" class="input" value="Budget Base Zéro Annuel" required>
+                    </div>
+
+                    <div class="mt-4">
+                        <label for="planning-description" class="label">Description</label>
+                        <input type="text" id="planning-description" class="input" value="Gérez les finances de votre foyer avec clarté et simplicité">
+                    </div>
+
+                    <div class="mt-4">
+                        <label for="planning-year" class="label">Année</label>
+                        <select id="planning-year" class="input"></select>
+                    </div>
+
+                    <!-- Section Membres -->
+                    <div id="members-section" class="mt-6 hidden">
+                        <h3 class="text-lg font-semibold text-slate-800 mb-3">Membres</h3>
+                        <div id="members-list" class="space-y-2">
+                            <!-- Les membres seront ajoutés ici par JS -->
+                        </div>
+                        <div class="mt-3">
+                            <button type="button" id="add-member-btn" class="btn btn-secondary btn-sm">+ Ajouter un membre</button>
+                            <div id="add-member-form" class="flex items-center gap-2 mt-2 hidden">
+                                <input type="email" id="new-member-email" placeholder="email@example.com" class="input flex-grow">
+                                <select id="new-member-role" class="input">
+                                    <option value="Viewer" selected>Viewer</option>
+                                    <option value="Editor">Editor</option>
+                                    <option value="Owner">Owner</option>
+                                </select>
+                                <button type="button" id="confirm-add-member-btn" class="btn btn-primary">Ajouter</button>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" id="delete-planning-btn" class="btn btn-danger hidden mr-auto">Supprimer</button>
+                <button type="button" id="cancel-btn" class="btn btn-secondary">Annuler</button>
+                <button type="submit" form="planning-form" id="submit-btn" class="btn btn-primary">Créer</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Confirmation de Suppression -->
+    <div id="delete-confirm-modal" class="modal-overlay hidden">
+        <div class="modal-container">
+            <div class="modal-header">
+                <h2 class="text-2xl font-bold">Confirmer la suppression</h2>
+            </div>
+            <div class="modal-body">
+                <p>Cette action est irréversible. Pour confirmer, veuillez taper le nom du planning : <strong id="planning-name-confirm"></strong></p>
+                <input type="text" id="delete-confirm-input" class="input mt-4" placeholder="Nom du planning">
+            </div>
+            <div class="modal-footer">
+                <button type="button" id="cancel-delete-btn" class="btn btn-secondary">Annuler</button>
+                <button type="button" id="confirm-delete-btn" class="btn btn-danger" disabled>Supprimer définitivement</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+    <script src="/js/firebase-config.js"></script>
+    <script src="/js/auth.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            firebase.auth().onAuthStateChanged(user => {
+                if (user) {
+                    window.currentUser = user;
+                    loadPlannings(user.email);
+                    initializeModals(user.email);
+                } else {
+                    window.location.href = '/login';
+                }
+            });
+        });
+
+        function renderPlanningCard(planning, isOwner) {
+            const actionsMenu = isOwner ? `
+                <div class="absolute top-2 right-2">
+                    <button class="text-slate-500 hover:text-slate-800 p-2" onclick="openEditModal('${planning.id}')">
+                        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z"></path></svg>
+                    </button>
+                </div>
+            ` : '';
+
+            return `
+                <div class="card relative" id="card-${planning.id}">
+                    <a href="/planning/${planning.id}" class="block">
+                        <h3 class="font-bold text-xl text-slate-800">${planning.name || 'Planning sans nom'}</h3>
+                        <p class="text-sm text-slate-400 mt-1">${planning.description || ''}</p>
+                    </a>
+                    ${actionsMenu}
+                </div>
+            `;
+        }
+
+        async function openEditModal(planningId) {
+            const modal = document.getElementById('planning-modal');
+            const form = document.getElementById('planning-form');
+            const modalTitle = document.getElementById('modal-title');
+            const planningIdField = document.getElementById('planning-id');
+            const nameField = document.getElementById('planning-name');
+            const descriptionField = document.getElementById('planning-description');
+            const yearField = document.getElementById('planning-year');
+            const submitBtn = document.getElementById('submit-btn');
+            const deleteBtn = document.getElementById('delete-planning-btn');
+            const membersSection = document.getElementById('members-section');
+
+            // Fetch planning data
+            const planningDoc = await db.collection('plannings').doc(planningId).get();
+            if (!planningDoc.exists) {
+                alert("Planning non trouvé.");
+                return;
+            }
+            const planning = { id: planningDoc.id, ...planningDoc.data() };
+
+            // Populate form
+            modalTitle.textContent = 'Modifier le planning';
+            planningIdField.value = planning.id;
+            nameField.value = planning.name;
+            descriptionField.value = planning.description;
+            yearField.value = planning.year;
+            yearField.disabled = true;
+            submitBtn.textContent = 'Sauvegarder';
+            deleteBtn.classList.remove('hidden');
+            membersSection.classList.remove('hidden');
+
+            renderMembers(planning.members || []);
+
+            modal.classList.remove('hidden');
+        }
+
+        function loadPlannings(userEmail) {
+            const myPlanningsList = document.getElementById('my-plannings-list');
+            const sharedPlanningsList = document.getElementById('shared-plannings-list');
+            myPlanningsList.innerHTML = '';
+            sharedPlanningsList.innerHTML = '';
+
+            db.collection('plannings').where('members', 'array-contains', {email: userEmail, role: 'Owner'}).onSnapshot(snapshot => {
+                myPlanningsList.innerHTML = '';
+                snapshot.docs.forEach(doc => {
+                    myPlanningsList.innerHTML += renderPlanningCard({ id: doc.id, ...doc.data() }, true);
+                });
+            });
+
+            db.collection('plannings').where('members', 'array-contains-any', [{email: userEmail, role: 'Editor'}, {email: userEmail, role: 'Viewer'}]).onSnapshot(snapshot => {
+                sharedPlanningsList.innerHTML = '';
+                snapshot.docs.forEach(doc => {
+                    sharedPlanningsList.innerHTML += renderPlanningCard({ id: doc.id, ...doc.data() }, false);
+                });
+            });
+        }
+
+        function initializeModals(userEmail) {
+            const planningModal = document.getElementById('planning-modal');
+            const newPlanningBtn = document.getElementById('new-planning-btn');
+            const cancelBtn = document.getElementById('cancel-btn');
+            const closeBtn = document.getElementById('close-planning-modal-btn');
+            const form = document.getElementById('planning-form');
+            const yearSelect = document.getElementById('planning-year');
+            const modalTitle = document.getElementById('modal-title');
+            const planningIdField = document.getElementById('planning-id');
+            const submitBtn = document.getElementById('submit-btn');
+            const deleteBtn = document.getElementById('delete-planning-btn');
+            const membersSection = document.getElementById('members-section');
+
+            // Populate year dropdown
+            const currentYear = new Date().getFullYear();
+            for (let i = currentYear - 5; i <= currentYear + 5; i++) {
+                const option = document.createElement('option');
+                option.value = i;
+                option.textContent = i;
+                if (i === currentYear) {
+                    option.selected = true;
+                }
+                yearSelect.appendChild(option);
+            }
+
+            // Open modal for new planning
+            newPlanningBtn.addEventListener('click', () => {
+                form.reset();
+                modalTitle.textContent = 'Créer un nouveau planning';
+                planningIdField.value = '';
+                yearSelect.disabled = false;
+                yearSelect.value = currentYear;
+                submitBtn.textContent = 'Créer';
+                deleteBtn.classList.add('hidden');
+                membersSection.classList.add('hidden');
+                planningModal.classList.remove('hidden');
+            });
+
+            // Close modal
+            cancelBtn.addEventListener('click', () => planningModal.classList.add('hidden'));
+            closeBtn.addEventListener('click', () => planningModal.classList.add('hidden'));
+
+            // Handle form submission (Create or Update)
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const planningId = planningIdField.value;
+                const planningName = document.getElementById('planning-name').value;
+                const planningDescription = document.getElementById('planning-description').value;
+                const planningYear = parseInt(document.getElementById('planning-year').value);
+
+                if (planningId) {
+                    // Update existing planning
+                    await db.collection('plannings').doc(planningId).update({
+                        name: planningName,
+                        description: planningDescription,
+                        lastModified: new Date().toISOString(),
+                    });
+                } else {
+                    // Create new planning
+
+                    const planningName = document.getElementById('planning-name').value;
+                    const planningDescription = document.getElementById('planning-description').value;
+                    const planningYear = parseInt(document.getElementById('planning-year').value);
+
+                    const defaultConfig = {
+                        people: ['Spooky', 'Ada'],
+                        accounts: [
+                            { name: 'Boursorama Spooky', repartition: 'Personnel P1' },
+                            { name: 'Société Générale Ada', repartition: 'Personnel P2' },
+                            { name: 'Boursorama Commun', repartition: 'PRORATA' },
+                        ],
+                        repartitionModes: ['PRORATA', 'EGAL', 'Personnel P1', 'Personnel P2'],
+                        types: ['Revenus', 'Frais Fixes', 'Dépenses Variables', 'Crédits / Dettes', 'Epargne & Investissement', 'Virement'],
+                        categories: [
+                            { type: 'Revenus', name: 'Salaires & Primes', subcategories: ['Salaire', 'Primes', 'Revenus Locatifs', '(Autres)'] },
+                            { type: 'Frais Fixes', name: 'Logement', subcategories: ['Loyer / Crédit', 'Charges de copropriété', 'Assurance Habitation', 'Taxe Foncière', 'Taxe Habitation', '(Autres)'] },
+                            { type: 'Frais Fixes', name: 'Énergies & Communications', subcategories: ['Électricité', 'Gaz', 'Eau', 'Internet', 'Abonnements Téléphoniques', '(Autres)'] },
+                            { type: 'Frais Fixes', name: 'Assurances & Mutuelle', subcategories: ['Mutuelle Santé', 'Assurance Auto', 'Assurance Moto', '(Autres)'] },
+                            { type: 'Dépenses Variables', name: 'Quotidien', subcategories: ['Supermarché', 'Boulangerie', 'Marché', 'Produits Ménagers', '(Autres)'] },
+                            { type: 'Dépenses Variables', name: 'Transports', subcategories: ['Essence / Recharge', 'Transports en commun', 'Entretien Véhicule', 'Péages & Parking', '(Autres)'] },
+                            { type: 'Dépenses Variables', name: 'Loisirs & Sorties', subcategories: ['Restaurants & Bars', 'Cinéma & Spectacles', 'Activités Sportives', 'Vacances', 'Hobbies', '(Autres)'] },
+                            { type: 'Dépenses Variables', name: 'Shopping', subcategories: ['Vêtements & Chaussures', 'High-Tech', 'Maison & Déco', 'Cadeaux', '(Autres)'] },
+                            { type: 'Dépenses Variables', name: 'Santé', subcategories: ['Pharmacie', 'Médecin', 'Soins divers', '(Autres)'] },
+                            { type: 'Dépenses Variables', name: 'Enfants', subcategories: ['Frais de garde', 'Scolarité', 'Activités extra-scolaires', 'Vêtements & Jouets', '(Autres)'] },
+                            { type: 'Dépenses Variables', name: 'Divers', subcategories: ['Frais Bancaires', 'Abonnements (Streaming, etc)', 'Dons', '(Autres)'] },
+                            { type: 'Crédits / Dettes', name: 'Remboursements', subcategories: ['Crédit Immobilier', 'Crédit Auto', 'Crédit Consommation', 'Dette Familiale', '(Autres)'] },
+                            { type: 'Epargne & Investissement', name: 'Placements & Provisions', subcategories: ['Livret A', 'PEA', 'Assurance Vie', 'Épargne Retraite', 'Provision Impôts', 'Provision Vacances', '(Autres)'] },
+                            { type: 'Virement', name: 'Virements Internes', subcategories: ['Versement Initial', 'Rattrapage', '(Rééquilibrage)', '(Autres)'] },
+                        ]
+                    };
+
+                    const planningData = {
+                        name: planningName,
+                        description: planningDescription,
+                        year: planningYear,
+                        lastModified: new Date().toISOString(),
+                        members: [{ email: userEmail, role: 'Owner' }],
+                        config: defaultConfig,
+                        transactions: [
+                            // --- Juillet 2025 ---
+                            // Revenus
+                            { id: 1659358800001, date: '2025-07-01', description: 'Salaire Spooky', amount: 3000, category: 'Salaires & Primes', subcategory: 'Salaire', fromAccount: 'Externe', toAccount: 'Boursorama Spooky', author: 'Spooky', repartition: 'Personnel P1' },
+                            { id: 1659358800002, date: '2025-07-01', description: 'Salaire Ada', amount: 2000, category: 'Salaires & Primes', subcategory: 'Salaire', fromAccount: 'Externe', toAccount: 'Société Générale Ada', author: 'Ada', repartition: 'Personnel P2' },
+                            // Dépenses
+                            { id: 1659358800005, date: '2025-07-05', description: 'Loyer', amount: 1200, category: 'Logement', subcategory: 'Loyer / Crédit', fromAccount: 'Boursorama Commun', toAccount: 'Externe', author: 'Spooky', repartition: 'PRORATA' },
+                            { id: 1659358800006, date: '2025-07-10', description: 'Courses', amount: 550, category: 'Quotidien', subcategory: 'Supermarché', fromAccount: 'Boursorama Commun', toAccount: 'Externe', author: 'Ada', repartition: 'PRORATA' },
+                            { id: 1659358800007, date: '2025-07-15', description: 'Crédit Auto', amount: 300, category: 'Remboursements', subcategory: 'Crédit Auto', fromAccount: 'Boursorama Commun', toAccount: 'Externe', author: 'Spooky', repartition: 'PRORATA' },
+                            { id: 1659358800008, date: '2025-07-20', description: 'Shopping Spooky', amount: 700, category: 'Shopping', subcategory: 'Vêtements & Chaussures', fromAccount: 'Boursorama Spooky', toAccount: 'Externe', author: 'Spooky', repartition: 'Personnel P1' },
+                            { id: 1659358800009, date: '2025-07-22', description: 'Restaurant Ada', amount: 750, category: 'Loisirs & Sorties', subcategory: 'Restaurants & Bars', fromAccount: 'Société Générale Ada', toAccount: 'Externe', author: 'Ada', repartition: 'Personnel P2' },
+                            // Epargne
+                            { id: 1659358800020, date: '2025-07-28', description: 'Virement Épargne Externe Spooky', amount: 300, category: 'Placements & Provisions', subcategory: 'Livret A', fromAccount: 'Boursorama Spooky', toAccount: 'Externe', author: 'Spooky', repartition: 'Personnel P1' },
+                            { id: 1659358800021, date: '2025-07-28', description: 'Virement Épargne Externe Ada', amount: 200, category: 'Placements & Provisions', subcategory: 'Livret A', fromAccount: 'Société Générale Ada', toAccount: 'Externe', author: 'Ada', repartition: 'Personnel P2' },
+                            // Virements
+                            { id: 1659358800003, date: '2025-07-02', description: 'Versement commun', amount: 1500, category: 'Virements Internes', subcategory: 'Versement Initial', fromAccount: 'Boursorama Spooky', toAccount: 'Boursorama Commun', author: 'Spooky', repartition: 'N/A' },
+                            { id: 1659358800004, date: '2025-07-02', description: 'Versement commun', amount: 1000, category: 'Virements Internes', subcategory: 'Versement Initial', fromAccount: 'Société Générale Ada', toAccount: 'Boursorama Commun', author: 'Ada', repartition: 'N/A' },
+                            { id: 1659358800019, date: '2025-07-25', description: 'Rattrapage Courses', amount: 50, category: 'Virements Internes', subcategory: 'Rattrapage', fromAccount: 'Boursorama Spooky', toAccount: 'Société Générale Ada', author: 'Spooky', repartition: 'N/A' },
+
+                            // --- Août 2025 ---
+                            // Revenus
+                            { id: 1659358800010, date: '2025-08-01', description: 'Salaire Spooky', amount: 3000, category: 'Salaires & Primes', subcategory: 'Salaire', fromAccount: 'Externe', toAccount: 'Boursorama Spooky', author: 'Spooky', repartition: 'Personnel P1' },
+                            { id: 1659358800011, date: '2025-08-01', description: 'Salaire Ada', amount: 2000, category: 'Salaires & Primes', subcategory: 'Salaire', fromAccount: 'Externe', toAccount: 'Société Générale Ada', author: 'Ada', repartition: 'Personnel P2' },
+                            // Dépenses
+                            { id: 1659358800012, date: '2025-08-05', description: 'Loyer', amount: 1200, category: 'Logement', subcategory: 'Loyer / Crédit', fromAccount: 'Boursorama Commun', toAccount: 'Externe', author: 'Spooky', repartition: 'PRORATA' },
+                            { id: 1659358800013, date: '2025-08-10', description: 'Courses', amount: 750, category: 'Quotidien', subcategory: 'Supermarché', fromAccount: 'Boursorama Commun', toAccount: 'Externe', author: 'Ada', repartition: 'PRORATA' },
+                            { id: 1659358800014, date: '2025-08-15', description: 'Crédit Auto', amount: 300, category: 'Remboursements', subcategory: 'Crédit Auto', fromAccount: 'Boursorama Commun', toAccount: 'Externe', author: 'Spooky', repartition: 'PRORATA' },
+                            { id: 1659358800015, date: '2025-08-20', description: 'Sport Spooky', amount: 650, category: 'Loisirs & Sorties', subcategory: 'Activités Sportives', fromAccount: 'Boursorama Spooky', toAccount: 'Externe', author: 'Spooky', repartition: 'Personnel P1' },
+                            { id: 1659358800016, date: '2025-08-22', description: 'Cadeau Anniversaire', amount: 750, category: 'Shopping', subcategory: 'Cadeaux', fromAccount: 'Société Générale Ada', toAccount: 'Externe', author: 'Ada', repartition: 'Personnel P2' },
+                            // Epargne
+                            { id: 1659358800017, date: '2025-08-28', description: 'Virement Épargne Externe Spooky', amount: 400, category: 'Placements & Provisions', subcategory: 'Assurance Vie', fromAccount: 'Boursorama Spooky', toAccount: 'Externe', author: 'Spooky', repartition: 'Personnel P1' },
+                            { id: 1659358800018, date: '2025-08-28', description: 'Virement Épargne Externe Ada', amount: 300, category: 'Placements & Provisions', subcategory: 'PEA', fromAccount: 'Société Générale Ada', toAccount: 'Externe', author: 'Ada', repartition: 'Personnel P2' },
+                            // Virements
+                            { id: 1659358800022, date: '2025-01-01', description: 'Solde', amount: 1000, category: 'Virements Internes', subcategory: '(Rééquilibrage)', fromAccount: 'Externe', toAccount: 'Boursorama Spooky', author: 'Spooky', repartition: 'N/A' },
+                            { id: 1659358800022, date: '2025-01-01', description: 'Solde', amount: 1000, category: 'Virements Internes', subcategory: '(Rééquilibrage)', fromAccount: 'Externe', toAccount: 'Société Générale Ada', author: 'Ada', repartition: 'N/A' },
+                            { id: 1659358800022, date: '2025-01-01', description: 'Solde', amount: 3000, category: 'Virements Internes', subcategory: '(Rééquilibrage)', fromAccount: 'Externe', toAccount: 'Boursorama Commun', author: 'Spooky', repartition: 'N/A' },
+                            { id: 1659358800022, date: '2025-06-01', description: 'Solde', amount: -2000, category: 'Virements Internes', subcategory: '(Rééquilibrage)', fromAccount: 'Externe', toAccount: 'Boursorama Commun', author: 'Spooky', repartition: 'N/A' },
+                            { id: 1659358800023, date: '2025-08-02', description: 'Versement commun', amount: 1620, category: 'Virements Internes', subcategory: 'Versement Initial', fromAccount: 'Boursorama Spooky', toAccount: 'Boursorama Commun', author: 'Spooky', repartition: 'N/A' },
+                            { id: 1659358800024, date: '2025-08-02', description: 'Versement commun', amount: 1080, category: 'Virements Internes', subcategory: 'Versement Initial', fromAccount: 'Société Générale Ada', toAccount: 'Boursorama Commun', author: 'Ada', repartition: 'N/A' },
+                        ],
+                        budgets: {
+                            "Juillet 2025": [
+                                { id: 1, description: 'Salaire Spooky', subcategory: 'Salaire', amount: 3000, repartition: 'Personnel P1' },
+                                { id: 2, description: 'Salaire Ada', subcategory: 'Salaire', amount: 2000, repartition: 'Personnel P2' },
+                                { id: 3, description: 'Loyer', subcategory: 'Loyer / Crédit', amount: 1200, repartition: 'PRORATA' },
+                                { id: 4, description: 'Courses', subcategory: 'Supermarché', amount: 600, repartition: 'PRORATA' },
+                                { id: 5, description: 'Crédit Auto', subcategory: 'Crédit Auto', amount: 300, repartition: 'PRORATA' },
+                                { id: 6, description: 'Sorties & Loisirs', subcategory: 'Restaurants & Bars', amount: 200, repartition: 'PRORATA' },
+                                { id: 7, description: 'Essence', subcategory: 'Essence / Recharge', amount: 150, repartition: 'PRORATA' },
+                                { id: 8, description: 'Abonnements divers', subcategory: 'Abonnements (Streaming, etc)', amount: 50, repartition: 'PRORATA' },
+                                { id: 9, description: 'Shopping Spooky', subcategory: 'Vêtements & Chaussures', amount: 750, repartition: 'Personnel P1' },
+                                { id: 10, description: 'Loisirs Ada', subcategory: 'Restaurants & Bars', amount: 750, repartition: 'Personnel P2' },
+                                { id: 11, description: 'Épargne Spooky', subcategory: 'Livret A', amount: 750, repartition: 'Personnel P1' },
+                                { id: 12, description: 'Épargne Ada', subcategory: 'Livret A', amount: 250, repartition: 'Personnel P2' }
+                            ],
+                            "Août 2025": [
+                                { id: 13, description: 'Salaire Spooky', subcategory: 'Salaire', amount: 3000, repartition: 'Personnel P1' },
+                                { id: 14, description: 'Salaire Ada', subcategory: 'Salaire', amount: 2000, repartition: 'Personnel P2' },
+                                { id: 15, description: 'Loyer', subcategory: 'Loyer / Crédit', amount: 1200, repartition: 'PRORATA' },
+                                { id: 16, description: 'Courses', subcategory: 'Supermarché', amount: 700, repartition: 'PRORATA' },
+                                { id: 17, description: 'Crédit Auto', subcategory: 'Crédit Auto', amount: 300, repartition: 'PRORATA' },
+                                { id: 18, description: 'Vacances', subcategory: 'Vacances', amount: 350, repartition: 'PRORATA' },
+                                { id: 19, description: 'Essence', subcategory: 'Essence / Recharge', amount: 100, repartition: 'PRORATA' },
+                                { id: 20, description: 'Abonnements divers', subcategory: 'Abonnements (Streaming, etc)', amount: 50, repartition: 'PRORATA' },
+                                { id: 21, description: 'Loisirs Spooky', subcategory: 'Activités Sportives', amount: 700, repartition: 'Personnel P1' },
+                                { id: 22, description: 'Cadeaux Ada', subcategory: 'Cadeaux', amount: 700, repartition: 'Personnel P2' },
+                                { id: 23, description: 'Épargne Spooky', subcategory: 'Livret A', amount: 680, repartition: 'Personnel P1' },
+                                { id: 24, description: 'Épargne Ada', subcategory: 'Livret A', amount: 220, repartition: 'Personnel P2' }
+                            ]
+                        },
+                        planningLocked: {},
+                    };
+                    await db.collection('plannings').add(planningData);
+                }
+                planningModal.classList.add('hidden');
+                // No need to reload, Firestore onSnapshot will do it.
+            });
+
+            // --- Delete Logic ---
+            const deleteConfirmModal = document.getElementById('delete-confirm-modal');
+            const cancelDeleteBtn = document.getElementById('cancel-delete-btn');
+            const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
+            const deleteConfirmInput = document.getElementById('delete-confirm-input');
+            const planningNameConfirm = document.getElementById('planning-name-confirm');
+
+            deleteBtn.addEventListener('click', () => {
+                const planningName = document.getElementById('planning-name').value;
+                planningNameConfirm.textContent = planningName;
+                deleteConfirmInput.value = '';
+                confirmDeleteBtn.disabled = true;
+                deleteConfirmModal.classList.remove('hidden');
+            });
+
+            cancelDeleteBtn.addEventListener('click', () => deleteConfirmModal.classList.add('hidden'));
+
+            deleteConfirmInput.addEventListener('input', () => {
+                confirmDeleteBtn.disabled = deleteConfirmInput.value !== planningNameConfirm.textContent;
+            });
+
+            confirmDeleteBtn.addEventListener('click', async () => {
+                const planningId = planningIdField.value;
+                await db.collection('plannings').doc(planningId).delete();
+                deleteConfirmModal.classList.add('hidden');
+                planningModal.classList.add('hidden');
+            });
+
+            // --- Members Logic ---
+            const addMemberBtn = document.getElementById('add-member-btn');
+            const addMemberForm = document.getElementById('add-member-form');
+            const confirmAddMemberBtn = document.getElementById('confirm-add-member-btn');
+            const newMemberEmailInput = document.getElementById('new-member-email');
+            const newMemberRoleSelect = document.getElementById('new-member-role');
+
+            addMemberBtn.addEventListener('click', () => {
+                addMemberForm.classList.toggle('hidden');
+            });
+
+            confirmAddMemberBtn.addEventListener('click', async () => {
+                const planningId = planningIdField.value;
+                const email = newMemberEmailInput.value;
+                const role = newMemberRoleSelect.value;
+
+                if (email && planningId) {
+                    await db.collection('plannings').doc(planningId).update({
+                        members: firebase.firestore.FieldValue.arrayUnion({ email, role })
+                    });
+                    // Re-render members
+                    const planningDoc = await db.collection('plannings').doc(planningId).get();
+                    renderMembers(planningDoc.data().members);
+                    newMemberEmailInput.value = '';
+                }
+            });
+        }
+
+        function renderMembers(members) {
+            const membersList = document.getElementById('members-list');
+            membersList.innerHTML = '';
+            members.forEach(member => {
+                const isCurrentUser = member.email === window.currentUser.email;
+                const memberEl = document.createElement('div');
+                memberEl.className = 'flex items-center justify-between bg-slate-100 p-2 rounded-md';
+                memberEl.innerHTML = `
+                    <div>
+                        <span class="font-medium">${member.email}</span>
+                        <span class="text-sm text-slate-500 ml-2">(${member.role})</span>
+                    </div>
+                    <button type="button" class="btn-remove-member text-red-500 hover:text-red-700 ${isCurrentUser ? 'hidden' : ''}" data-email="${member.email}">
+                        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
+                    </button>
+                `;
+                membersList.appendChild(memberEl);
+            });
+
+            // Add event listeners for remove buttons
+            document.querySelectorAll('.btn-remove-member').forEach(button => {
+                button.addEventListener('click', async (e) => {
+                    const planningId = document.getElementById('planning-id').value;
+                    const emailToRemove = e.currentTarget.dataset.email;
+
+                    const planningDoc = await db.collection('plannings').doc(planningId).get();
+                    const currentMembers = planningDoc.data().members;
+                    const updatedMembers = currentMembers.filter(m => m.email !== emailToRemove);
+
+                    await db.collection('plannings').doc(planningId).update({
+                        members: updatedMembers
+                    });
+                    renderMembers(updatedMembers);
+                });
+            });
+        }
+    </script>
+
+</body>
+</html>

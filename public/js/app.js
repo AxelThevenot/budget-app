@@ -1,77 +1,118 @@
 /**
- * @file Fichier principal de la logique applicative.
- * Gère la persistance des données, les calculs complexes et les écouteurs d'événements globaux.
+ * @file Main application logic file.
+ * Handles data persistence with Firestore, complex calculations, and global event listeners.
  */
 
-// --- Data Persistence ---
+// --- Firestore Persistence ---
+
+let planningRef;
+let unsubscribe; // To detach the Firestore listener
 
 /**
- * Sauvegarde l'état complet de l'application dans le localStorage du navigateur.
- * La clé utilisée est 'budgetAppData'.
+ * Initializes the application, setting up authentication listener and loading data.
  */
-const saveData = () => {
-    localStorage.setItem('budgetAppData', JSON.stringify(state));
-};
-
-/**
- * Charge l'état de l'application depuis le localStorage.
- * Si des données existent, elles sont parsées et remplacent l'état actuel.
- * Appelle ensuite `migrateState` pour assurer la compatibilité avec la version actuelle du code.
- */
-const loadData = () => {
-    const data = localStorage.getItem('budgetAppData');
-    if (data) {
-        state = JSON.parse(data);
-    }
-    migrateState();
-};
-
-/**
- * Assure que la structure de l'état chargé est à jour avec les nouvelles propriétés
- * ou les valeurs par défaut qui auraient pu être ajoutées dans le code.
- * Cela évite les erreurs dues à un état obsolète après une mise à jour de l'application.
- */
-const migrateState = () => {
-    const defaultDashboardFilters = { person: 'all', account: 'all', text: '', category: 'all', repartition: 'all' };
-    const defaultTransactionFilters = { text: '', person: 'all', account: 'all', category: 'all', repartition: 'all' };
-
-    state.dashboardFilters = { ...defaultDashboardFilters, ...state.dashboardFilters };
-    if (state.dashboardFilters.accounts !== undefined) {
-        delete state.dashboardFilters.accounts;
-    }
-    state.transactionFilters = { ...defaultTransactionFilters, ...state.transactionFilters };
-    state.currentView = state.currentView || 'dashboard';
-    state.currentMonth = state.currentMonth || getMonthYear(new Date());
-    state.dashboardPeriod = state.dashboardPeriod || 'monthly';
-    state.transactionsViewPeriod = state.transactionsViewPeriod || 'monthly';
-    state.planningLocked = state.planningLocked || {};
-    state.config = state.config || {};
-    state.dashboardChartState = state.dashboardChartState || { selectedType: null, selectedCategory: null };
-
-    // Assure que la sous-catégorie '(Autres)' existe pour chaque catégorie.
-    if (state.config.categories) {
-        state.config.categories.forEach(cat => {
-            if (!cat.subcategories.includes('(Autres)')) {
-                cat.subcategories.push('(Autres)');
+const init = () => {
+    firebase.auth().onAuthStateChanged(user => {
+        if (user) {
+            const planningId = getPlanningIdFromUrl();
+            if (planningId) {
+                planningRef = db.collection('plannings').doc(planningId);
+                loadData(user.email);
+            } else {
+                window.location.href = '/home';
             }
-        });
+        } else {
+            // auth.js will handle redirection if not on a public page
+        }
+    });
+};
+
+/**
+ * Loads planning data from Firestore and sets up a real-time listener.
+ * @param {string} userEmail - The email of the currently authenticated user.
+ */
+const loadData = (userEmail) => {
+    unsubscribe = planningRef.onSnapshot(doc => {
+        if (doc.exists) {
+            const planningData = doc.data();
+            console.log("Données Firestore reçues :", planningData);
+
+            // Check for permissions
+            const member = planningData.members.find(m => m.email === userEmail);
+            if (!member) {
+                alert("Vous n'avez pas accès à ce planning.");
+                window.location.href = '/home';
+                return;
+            }
+
+            state.planning = planningData;
+            state.user.email = userEmail;
+            state.user.role = member.role;
+
+            // Set the initial month to the most recent one with a budget, or the current month
+            const budgetedMonths = Object.keys(state.planning.budgets || {});
+            if (budgetedMonths.length > 0) {
+                state.currentMonth = budgetedMonths.sort().reverse()[0];
+            } else {
+                state.currentMonth = getMonthYear(new Date());
+            }
+
+            renderAll();
+        } else {
+            alert("Ce planning n'existe pas.");
+            window.location.href = '/home';
+        }
+    }, error => {
+        console.error("Error loading planning data:", error);
+        alert("Erreur lors du chargement des données.");
+    });
+};
+
+/**
+ * Updates a specific field in the planning document in Firestore.
+ * @param {string} field - The field to update (e.g., 'config.people').
+ * @param {*} value - The new value for the field.
+ */
+const updateField = async (field, value) => {
+    if (state.user.role === 'Viewer') return;
+    try {
+        await planningRef.update({ [field]: value });
+    } catch (error) {
+        console.error(`Error updating field ${field}:`, error);
     }
+};
+
+// --- Utility ---
+
+/**
+ * Extracts the planning ID from the current URL.
+ * @returns {string|null} The planning ID or null if not found.
+ */
+const getPlanningIdFromUrl = () => {
+    const pathParts = window.location.pathname.split('/');
+    if (pathParts.length >= 3 && pathParts[1] === 'planning') {
+        return pathParts[2];
+    }
+    return null;
 };
 
 // --- Data Calculation ---
 
-/**
- * Calcule toutes les données nécessaires pour l'affichage du tableau de bord.
- * @param {boolean} isAnnual - Si true, les calculs portent sur l'année entière, sinon sur le mois courant.
- * @param {string} currentMonth - Le mois courant (ex: "Juillet 2025").
- * @param {object} filters - L'objet contenant les filtres actifs pour le tableau de bord.
- * @returns {object} Un objet contenant toutes les données agrégées et structurées pour les différents composants du dashboard.
- */
 const getDashboardData = (isAnnual, currentMonth, filters) => {
-    const allTransactions = state.transactions;
-    const budgetItems = isAnnual ? Object.values(state.budgets).flat() : state.budgets[currentMonth] || [];
+    if (!state.planning || !state.planning.config || !state.planning.config.types || !state.planning.config.categories) {
+        return {
+            totalIncome: 0, totalExpenses: 0, totalSavings: 0, totalPlannedSavings: 0, remainder: 0,
+            hierarchicalData: {},
+            personalBreakdownData: { labels: [], datasets: [] },
+            drilldown: { typeSpendData: {}, categorySpendData: {}, subcategorySpendData: {} },
+        };
+    }
 
-    // Applique les filtres sur les transactions
+    const allTransactions = state.planning.transactions;
+    const budgetItems = isAnnual
+        ? Object.values(state.planning.budgets || {}).flat()
+        : (state.planning.budgets && state.planning.budgets[currentMonth]) || [];
+
     let filteredTransactions = allTransactions.filter(t => t.subcategory !== '(Rééquilibrage)');
     if (!isAnnual) {
         filteredTransactions = filteredTransactions.filter(t => getMonthYear(new Date(t.date)) === currentMonth);
@@ -84,19 +125,17 @@ const getDashboardData = (isAnnual, currentMonth, filters) => {
         if (filters.person !== 'all') filteredTransactions = filteredTransactions.filter(t => t.author === filters.person);
     }
 
-    // Calcule les KPIs principaux
     const totalIncome = filteredTransactions.filter(t => getCatType(t.category) === 'Revenus').reduce((s, t) => s + t.amount, 0);
     const totalExpenses = filteredTransactions.filter(t => ['Frais Fixes', 'Dépenses Variables', 'Crédits / Dettes'].includes(getCatType(t.category))).reduce((s, t) => s + t.amount, 0);
     const totalPlannedSavings = filteredTransactions.filter(t => getCatType(t.category) === 'Epargne & Investissement').reduce((s, t) => s + t.amount, 0);
     const remainder = totalIncome - totalExpenses - totalPlannedSavings;
     const totalSavings = totalPlannedSavings + remainder;
 
-    // Construit la structure hiérarchique pour la vue "Budget Restant"
     const hierarchicalData = {};
-    const relevantTypes = state.config.types.filter(t => !['Revenus', 'Virement'].includes(t));
+    const relevantTypes = state.planning.config.types.filter(t => !['Revenus', 'Virement'].includes(t));
     relevantTypes.forEach(type => {
         hierarchicalData[type] = { budgeted: 0, actual: 0, categories: {} };
-        state.config.categories.filter(c => c.type === type).forEach(cat => {
+        state.planning.config.categories.filter(c => c.type === type).forEach(cat => {
             hierarchicalData[type].categories[cat.name] = { budgeted: 0, actual: 0, subcategories: {} };
             cat.subcategories.forEach(subcat => {
                 hierarchicalData[type].categories[cat.name].subcategories[subcat] = { budgeted: 0, actual: 0 };
@@ -104,16 +143,15 @@ const getDashboardData = (isAnnual, currentMonth, filters) => {
         });
     });
 
-    // Remplit la structure avec les données budgétées et réelles
     budgetItems.forEach(item => {
-        const catInfo = state.config.categories.find(c => c.subcategories.includes(item.subcategory));
+        const catInfo = state.planning.config.categories.find(c => c.subcategories.includes(item.subcategory));
         if (catInfo && relevantTypes.includes(catInfo.type)) {
             const { type, name: category } = catInfo;
             hierarchicalData[type].categories[category].subcategories[item.subcategory].budgeted += item.amount;
         }
     });
     filteredTransactions.forEach(item => {
-        const catInfo = state.config.categories.find(c => c.name === item.category);
+        const catInfo = state.planning.config.categories.find(c => c.name === item.category);
         if (catInfo && relevantTypes.includes(catInfo.type)) {
             const { type, name: category } = catInfo;
             if (hierarchicalData[type].categories[category].subcategories[item.subcategory]) {
@@ -122,7 +160,6 @@ const getDashboardData = (isAnnual, currentMonth, filters) => {
         }
     });
 
-    // Agrège les totaux pour les catégories et les types
     Object.keys(hierarchicalData).forEach(type => {
         Object.keys(hierarchicalData[type].categories).forEach(category => {
             let catBudgeted = 0, catActual = 0;
@@ -142,9 +179,8 @@ const getDashboardData = (isAnnual, currentMonth, filters) => {
         hierarchicalData[type].actual = typeActual;
     });
 
-    // Calcule les données pour le graphique "Bilan par Personne"
-    const p1Name = state.config.people[0];
-    const p2Name = state.config.people[1];
+    const p1Name = state.planning.config.people[0];
+    const p2Name = state.planning.config.people[1];
     const periodTransactions = (isAnnual ? allTransactions : allTransactions.filter(t => getMonthYear(new Date(t.date)) === currentMonth)).filter(t => t.subcategory !== '(Rééquilibrage)');
     const incomeP1All = periodTransactions.filter(t => getCatType(t.category) === 'Revenus' && t.author === p1Name).reduce((sum, t) => sum + t.amount, 0);
     const incomeP2All = periodTransactions.filter(t => getCatType(t.category) === 'Revenus' && t.author === p2Name).reduce((sum, t) => sum + t.amount, 0);
@@ -186,7 +222,6 @@ const getDashboardData = (isAnnual, currentMonth, filters) => {
         ]
     };
 
-    // Prépare les données pour le graphique interactif avec "drilldown"
     const { selectedType, selectedCategory } = state.dashboardChartState;
     const typeSpendData = {};
     filteredTransactions.filter(t => !['Revenus', 'Virement'].includes(getCatType(t.category))).forEach(t => {
@@ -209,63 +244,28 @@ const getDashboardData = (isAnnual, currentMonth, filters) => {
         });
     }
 
-    // Prépare les données pour l'analyse des revenus
-    const incomeHierarchicalData = {};
-    const incomeTransactions = filteredTransactions.filter(t => getCatType(t.category) === 'Revenus');
-    const totalUserIncome = { [p1Name]: 0, [p2Name]: 0 };
-    incomeTransactions.forEach(t => {
-        totalUserIncome[t.author] += t.amount;
-    });
-    const totalHouseholdIncome = totalUserIncome[p1Name] + totalUserIncome[p2Name];
-
-    incomeTransactions.forEach(t => {
-        if (!incomeHierarchicalData[t.category]) {
-            incomeHierarchicalData[t.category] = { total: 0, subcategories: {} };
-        }
-        if (!incomeHierarchicalData[t.category].subcategories[t.subcategory]) {
-            incomeHierarchicalData[t.category].subcategories[t.subcategory] = { total: 0, p1: 0, p2: 0, p1_prorata: 0, p2_prorata: 0 };
-        }
-        
-        const subcat = incomeHierarchicalData[t.category].subcategories[t.subcategory];
-        subcat.total += t.amount;
-        if (t.author === p1Name) subcat.p1 += t.amount;
-        else if (t.author === p2Name) subcat.p2 += t.amount;
-    });
-
-    Object.values(incomeHierarchicalData).forEach(cat => {
-        cat.total = Object.values(cat.subcategories).reduce((sum, subcat) => sum + subcat.total, 0);
-        Object.values(cat.subcategories).forEach(subcat => {
-            if (totalHouseholdIncome > 0) {
-                subcat.p1_prorata = (subcat.p1 / totalHouseholdIncome) * 100;
-                subcat.p2_prorata = (subcat.p2 / totalHouseholdIncome) * 100;
-            }
-        });
-    });
-
-    return { 
-        totalIncome, totalExpenses, totalPlannedSavings, remainder, totalSavings, 
-        hierarchicalData, 
+    return {
+        totalIncome, totalExpenses, totalPlannedSavings, remainder, totalSavings,
+        hierarchicalData,
         personalBreakdownData,
         drilldown: {
             typeSpendData,
             categorySpendData,
             subcategorySpendData
         },
-        incomeHierarchicalData
     };
 };
 
-/**
- * Calcule les données nécessaires pour les graphiques de la vue "Comptes".
- * @returns {object} Un objet contenant les labels (mois), le solde total, les flux mensuels et l'évolution de chaque compte.
- */
 const getAccountsChartData = () => {
-    const transactions = state.transactions.sort((a, b) => new Date(a.date) - new Date(b.date));
+    if (!state.planning || !state.planning.config || !state.planning.config.accounts) {
+        return { labels: [], totalBalance: [], monthlyFlows: { income: [], outflows: [] }, accountEvolution: {} };
+    }
+    const transactions = state.planning.transactions.sort((a, b) => new Date(a.date) - new Date(b.date));
     if (transactions.length === 0) return { labels: [], totalBalance: [], monthlyFlows: { income: [], outflows: [] }, accountEvolution: {} };
 
     const monthlyData = {};
     const accountBalances = {};
-    state.config.accounts.forEach(acc => accountBalances[acc.name] = 0);
+    state.planning.config.accounts.forEach(acc => accountBalances[acc.name] = 0);
 
     const startDate = new Date(transactions[0].date);
     const endDate = new Date();
@@ -285,7 +285,7 @@ const getAccountsChartData = () => {
     });
 
     let lastKnownBalances = {};
-    state.config.accounts.forEach(acc => lastKnownBalances[acc.name] = 0);
+    state.planning.config.accounts.forEach(acc => lastKnownBalances[acc.name] = 0);
     Object.keys(monthlyData).forEach(monthKey => {
         if (monthlyData[monthKey].currentBalances) lastKnownBalances = monthlyData[monthKey].currentBalances;
         monthlyData[monthKey].endOfMonthBalances = { ...lastKnownBalances };
@@ -294,7 +294,7 @@ const getAccountsChartData = () => {
 
     const labels = Object.keys(monthlyData);
     const accountEvolution = {};
-    state.config.accounts.forEach(acc => {
+    state.planning.config.accounts.forEach(acc => {
         accountEvolution[acc.name] = labels.map(m => monthlyData[m].endOfMonthBalances[acc.name] || 0);
     });
 
@@ -309,30 +309,20 @@ const getAccountsChartData = () => {
     };
 };
 
-/**
- * Vérifie si une catégorie ou ses sous-catégories sont utilisées dans les transactions ou les budgets.
- * @param {string} categoryName - Le nom de la catégorie à vérifier.
- * @returns {boolean} True si la catégorie est utilisée, sinon false.
- */
 const isCategoryUsed = (categoryName) => {
-    const category = state.config.categories.find(c => c.name === categoryName);
+    const category = state.planning.config.categories.find(c => c.name === categoryName);
     if (!category) return false;
     const subcategories = category.subcategories;
-    return state.transactions.some(t => t.category === categoryName) || Object.values(state.budgets).flat().some(b => subcategories.includes(b.subcategory));
+    return state.planning.transactions.some(t => t.category === categoryName) || Object.values(state.planning.budgets).flat().some(b => subcategories.includes(b.subcategory));
 };
 
 // --- Event Listeners ---
 
-/**
- * Initialise l'application une fois le DOM chargé.
- * Charge les données, enregistre les écouteurs d'événements principaux et lance le premier rendu.
- */
 document.addEventListener('DOMContentLoaded', () => {
     Chart.register(ChartDataLabels);
-    loadData();
-    renderAll();
+    init(); // Start the application
 
-    // Navigation principale
+    // Main Navigation
     document.getElementById('main-nav')?.addEventListener('click', (e) => {
         if (e.target.matches('.nav-link')) {
             state.currentView = e.target.dataset.view;
@@ -340,89 +330,86 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Boutons d'ajout
+    // Add buttons
     document.getElementById('show-add-transaction-modal-btn')?.addEventListener('click', () => openTransactionModal(null));
     document.getElementById('show-add-transfer-modal-btn')?.addEventListener('click', () => openTransferModal(null));
 
-    // Gestion des événements de la vue Planification (édition, ajout, suppression)
-    document.getElementById('planning-container')?.addEventListener('change', (e) => {
-        if (e.target.matches('.budget-item-desc, .budget-item-subcategory, .budget-item-repartition, .budget-item-amount')) {
-            const row = e.target.closest('tr');
-            const id = row.dataset.id;
-            const month = state.currentMonth;
-            const budgetItem = state.budgets[month].find(item => item.id == id);
-            if (budgetItem) {
-                budgetItem.description = row.querySelector('.budget-item-desc').value;
-                budgetItem.subcategory = row.querySelector('.budget-item-subcategory').value;
-                budgetItem.repartition = row.querySelector('.budget-item-repartition').value;
-                budgetItem.amount = parseFloat(row.querySelector('.budget-item-amount').value) || 0;
-                renderPlanning(month);
-                saveData();
+    // Planning view events
+    const planningContainer = document.getElementById('planning-container');
+    if (planningContainer) {
+        planningContainer.addEventListener('change', async (e) => {
+            if (e.target.matches('.budget-item-desc, .budget-item-subcategory, .budget-item-repartition, .budget-item-amount')) {
+                const row = e.target.closest('tr');
+                const id = row.dataset.id;
+                const month = state.currentMonth;
+                const budgetItem = state.planning.budgets[month].find(item => item.id == id);
+                if (budgetItem) {
+                    budgetItem.description = row.querySelector('.budget-item-desc').value;
+                    budgetItem.subcategory = row.querySelector('.budget-item-subcategory').value;
+                    budgetItem.repartition = row.querySelector('.budget-item-repartition').value;
+                    budgetItem.amount = parseFloat(row.querySelector('.budget-item-amount').value) || 0;
+                    await updateField(`budgets.${month}`, state.planning.budgets[month]);
+                }
             }
-        }
-    });
+        });
 
-    document.getElementById('planning-container')?.addEventListener('click', e => {
-        if (e.target.matches('.delete-budget-item')) {
-            const row = e.target.closest('tr');
-            const id = row.dataset.id;
-            const month = state.currentMonth;
-            state.budgets[month] = state.budgets[month].filter(item => item.id != id);
-            renderPlanning(month);
-            saveData();
-        } else if (e.target.matches('.add-budget-item-btn')) {
-            const month = state.currentMonth;
-            const categoryName = e.target.dataset.category;
-            const category = state.config.categories.find(c => c.name === categoryName);
-            if (!category) return;
-            if (!state.budgets[month]) state.budgets[month] = [];
-            state.budgets[month].push({ id: Date.now(), description: '', subcategory: category.subcategories[0], amount: 0, repartition: 'PRORATA' });
-            renderPlanning(month);
-            saveData();
-        } else if (e.target.matches('#create-empty-budget-btn')) {
-            const month = state.currentMonth;
-            state.budgets[month] = [];
-            state.planningLocked[month] = false; // Unlock when creating
-            renderPlanning(month);
-            saveData();
-        } else if (e.target.matches('#prefill-budget-btn')) {
-            const month = state.currentMonth;
-            const lastMonthDate = new Date(month.split(' ')[1], getMonthIndex(month.split(' ')[0]) - 1, 1);
-            const lastMonthKey = getMonthYear(lastMonthDate);
-            const lastMonthBudget = state.budgets[lastMonthKey];
-            if (lastMonthBudget) {
-                state.budgets[month] = lastMonthBudget.map(item => ({...item, id: Date.now() + Math.random()}));
-            } else {
-                showModal("Aucun budget trouvé pour le mois précédent.", [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
+        planningContainer.addEventListener('click', async (e) => {
+            if (e.target.matches('.delete-budget-item')) {
+                const row = e.target.closest('tr');
+                const id = row.dataset.id;
+                const month = state.currentMonth;
+                state.planning.budgets[month] = state.planning.budgets[month].filter(item => item.id != id);
+                await updateField(`budgets.${month}`, state.planning.budgets[month]);
+            } else if (e.target.matches('.add-budget-item-btn')) {
+                const month = state.currentMonth;
+                const categoryName = e.target.dataset.category;
+                const category = state.planning.config.categories.find(c => c.name === categoryName);
+                if (!category) return;
+                if (!state.planning.budgets[month]) state.planning.budgets[month] = [];
+                state.planning.budgets[month].push({ id: Date.now(), description: '', subcategory: category.subcategories[0], amount: 0, repartition: 'PRORATA' });
+                await updateField(`budgets.${month}`, state.planning.budgets[month]);
+            } else if (e.target.matches('#create-empty-budget-btn')) {
+                const month = state.currentMonth;
+                state.planning.budgets[month] = [];
+                state.planning.planningLocked[month] = false;
+                await updateField(`budgets.${month}`, []);
+                await updateField(`planningLocked.${month}`, false);
+            } else if (e.target.matches('#prefill-budget-btn')) {
+                const month = state.currentMonth;
+                const lastMonthDate = new Date(month.split(' ')[1], getMonthIndex(month.split(' ')[0]) - 1, 1);
+                const lastMonthKey = getMonthYear(lastMonthDate);
+                const lastMonthBudget = state.planning.budgets[lastMonthKey];
+                if (lastMonthBudget) {
+                    state.planning.budgets[month] = lastMonthBudget.map(item => ({...item, id: Date.now() + Math.random()}));
+                } else {
+                    showModal("Aucun budget trouvé pour le mois précédent.", [{text: 'OK', class: 'btn btn-primary'}]);
+                }
+                await updateField(`budgets.${month}`, state.planning.budgets[month]);
+            } else if (e.target.closest('.add-unbudgeted-item')) {
+                const row = e.target.closest('.add-unbudgeted-item');
+                const month = state.currentMonth;
+                const categoryName = row.dataset.category;
+                const subcategoryName = row.dataset.subcategory;
+                if (!state.planning.budgets[month]) state.planning.budgets[month] = [];
+                state.planning.budgets[month].push({ id: Date.now(), description: subcategoryName, subcategory: subcategoryName, amount: 0, repartition: 'PRORATA' });
+                await updateField(`budgets.${month}`, state.planning.budgets[month]);
             }
-            renderPlanning(month);
-            saveData();
-        } else if (e.target.closest('.add-unbudgeted-item')) {
-            const row = e.target.closest('.add-unbudgeted-item');
-            const month = state.currentMonth;
-            const categoryName = row.dataset.category;
-            const subcategoryName = row.dataset.subcategory;
-            if (!state.budgets[month]) state.budgets[month] = [];
-            state.budgets[month].push({ id: Date.now(), description: subcategoryName, subcategory: subcategoryName, amount: 0, repartition: 'PRORATA' });
-            renderPlanning(month);
-            saveData();
-        }
-    });
+        });
+    }
 
-    // Verrouillage/Déverrouillage du budget
-    document.getElementById('planning-lock-btn')?.addEventListener('click', () => {
+    // Lock/Unlock budget
+    document.getElementById('planning-lock-btn')?.addEventListener('click', async () => {
         const month = state.currentMonth;
-        state.planningLocked[month] = !state.planningLocked[month];
-        renderPlanning(month);
-        saveData();
+        const currentLockState = state.planning.planningLocked[month] || false;
+        await updateField(`planningLocked.${month}`, !currentLockState);
     });
 
-    // Clic sur une ligne de transaction ou de virement pour édition
+    // Transaction/Transfer editing
     document.getElementById('transactions-table-body')?.addEventListener('click', (e) => {
         const row = e.target.closest('.transaction-row');
         if (row) {
             const transactionId = parseInt(row.dataset.id);
-            const transaction = state.transactions.find(t => t.id === transactionId);
+            const transaction = state.planning.transactions.find(t => t.id === transactionId);
             if (transaction) {
                 if (getCatType(transaction.category) === 'Virement') openTransferModal(transactionId);
                 else openTransactionModal(transactionId);
@@ -435,8 +422,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (row) openTransferModal(parseInt(row.dataset.id));
     });
 
-    // Soumission des formulaires de modale
-    document.getElementById('edit-transaction-form')?.addEventListener('submit', (e) => {
+    // Modal forms submission
+    document.getElementById('edit-transaction-form')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const id = document.getElementById('edit-trans-id').value;
         const transactionData = {
@@ -450,14 +437,18 @@ document.addEventListener('DOMContentLoaded', () => {
             author: document.getElementById('edit-trans-author').value,
             repartition: document.getElementById('edit-trans-repartition').value,
         };
-        if (id) Object.assign(state.transactions.find(t => t.id == id), transactionData);
-        else state.transactions.push({ ...transactionData, id: Date.now() });
-        saveData();
-        renderAll();
+        let newTransactions = [...state.planning.transactions];
+        if (id) {
+            const index = newTransactions.findIndex(t => t.id == id);
+            newTransactions[index] = { ...newTransactions[index], ...transactionData };
+        } else {
+            newTransactions.push({ ...transactionData, id: Date.now() });
+        }
+        await updateField('transactions', newTransactions);
         closeEditTransactionModal();
     });
 
-    document.getElementById('edit-transfer-form')?.addEventListener('submit', (e) => {
+    document.getElementById('edit-transfer-form')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const id = document.getElementById('edit-transfer-id').value;
         const transferData = {
@@ -472,28 +463,31 @@ document.addEventListener('DOMContentLoaded', () => {
             repartition: 'N/A',
         };
         if (transferData.fromAccount === transferData.toAccount) {
-            showModal("Un virement doit s'effectuer entre deux comptes différents.", [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
+            showModal("Un virement doit s'effectuer entre deux comptes différents.", [{text: 'OK', class: 'btn btn-primary'}]);
             return;
         }
-        if (id) Object.assign(state.transactions.find(t => t.id == id), transferData);
-        else state.transactions.push({ ...transferData, id: Date.now() });
-        saveData();
-        renderAll();
+        let newTransactions = [...state.planning.transactions];
+        if (id) {
+            const index = newTransactions.findIndex(t => t.id == id);
+            newTransactions[index] = { ...newTransactions[index], ...transferData };
+        } else {
+            newTransactions.push({ ...transferData, id: Date.now() });
+        }
+        await updateField('transactions', newTransactions);
         closeEditTransferModal();
     });
 
-    // Annulation et suppression depuis les modales
+    // Modal cancellation and deletion
     document.getElementById('cancel-edit-btn')?.addEventListener('click', closeEditTransactionModal);
     document.getElementById('cancel-edit-transfer-btn')?.addEventListener('click', closeEditTransferModal);
 
     document.getElementById('delete-transaction-btn')?.addEventListener('click', () => {
         const id = parseInt(document.getElementById('edit-trans-id').value);
         showModal("Êtes-vous sûr de vouloir supprimer cette transaction ?", [
-            { text: 'Annuler', class: 'bg-slate-200 text-slate-800 font-bold py-2 px-4 rounded-lg' },
-            { text: 'Supprimer', class: 'bg-red-600 text-white font-bold py-2 px-4 rounded-lg', callback: () => {
-                state.transactions = state.transactions.filter(t => t.id !== id);
-                saveData();
-                renderAll();
+            { text: 'Annuler', class: 'btn btn-secondary' },
+            { text: 'Supprimer', class: 'btn btn-danger', callback: async () => {
+                const newTransactions = state.planning.transactions.filter(t => t.id !== id);
+                await updateField('transactions', newTransactions);
                 closeEditTransactionModal();
             }}
         ]);
@@ -502,37 +496,34 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('delete-transfer-btn')?.addEventListener('click', () => {
         const id = parseInt(document.getElementById('edit-transfer-id').value);
         showModal("Êtes-vous sûr de vouloir supprimer ce virement ?", [
-            { text: 'Annuler', class: 'bg-slate-200 text-slate-800 font-bold py-2 px-4 rounded-lg' },
-            { text: 'Supprimer', class: 'bg-red-600 text-white font-bold py-2 px-4 rounded-lg', callback: () => {
-                state.transactions = state.transactions.filter(t => t.id !== id);
-                saveData();
-                renderAll();
+            { text: 'Annuler', class: 'btn btn-secondary' },
+            { text: 'Supprimer', class: 'btn btn-danger', callback: async () => {
+                const newTransactions = state.planning.transactions.filter(t => t.id !== id);
+                await updateField('transactions', newTransactions);
                 closeEditTransferModal();
             }}
         ]);
     });
 
-    // Gestion des événements de la vue Configuration
-    document.getElementById('save-config-people-btn')?.addEventListener('click', () => {
-        state.config.people = [document.getElementById('person1-name').value, document.getElementById('person2-name').value];
-        saveData();
-        renderAll();
-        showModal("Noms sauvegardés !", [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
+    // Config view events
+    document.getElementById('save-config-people-btn')?.addEventListener('click', async () => {
+        const newPeople = [document.getElementById('person1-name').value, document.getElementById('person2-name').value];
+        await updateField('config.people', newPeople);
+        showModal("Noms sauvegardés !", [{text: 'OK', class: 'btn btn-primary'}]);
     });
 
-    document.getElementById('save-config-accounts-btn')?.addEventListener('click', () => {
+
+    document.getElementById('save-config-accounts-btn')?.addEventListener('click', async () => {
         const newAccounts = [];
         document.querySelectorAll('.config-account-name').forEach((input, index) => {
             const repartition = document.querySelector(`.config-account-repartition[data-index="${index}"]`).value;
             newAccounts.push({ name: input.value, repartition: repartition });
         });
-        state.config.accounts = newAccounts;
-        saveData();
-        renderAll();
-        showModal("Comptes sauvegardés !", [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
+        await updateField('config.accounts', newAccounts);
+        showModal("Comptes sauvegardés !", [{text: 'OK', class: 'btn btn-primary'}]);
     });
 
-    document.getElementById('save-config-categories-btn')?.addEventListener('click', () => {
+    document.getElementById('save-config-categories-btn')?.addEventListener('click', async () => {
         const newCategories = [];
         document.querySelectorAll('.config-category-name').forEach((input, index) => {
             const type = document.querySelector(`.config-category-type[data-index="${index}"]`).value;
@@ -540,57 +531,97 @@ document.addEventListener('DOMContentLoaded', () => {
             const subcategories = Array.from(subcategoryInputs).map(scInput => scInput.value).filter(sc => sc.trim() !== '');
             newCategories.push({ name: input.value, type: type, subcategories: subcategories });
         });
-        state.config.categories = newCategories;
-        saveData();
-        renderAll();
-        showModal("Catégories sauvegardées !", [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
+        await updateField('config.categories', newCategories);
+        showModal("Catégories sauvegardées !", [{text: 'OK', class: 'btn btn-primary'}]);
     });
 
-    document.getElementById('config-accounts-container')?.addEventListener('click', e => {
+    document.getElementById('config-accounts-container')?.addEventListener('click', async e => {
         if (e.target.matches('.delete-account-btn')) {
             const accountName = e.target.dataset.accountName;
-            if (state.transactions.some(t => t.fromAccount === accountName || t.toAccount === accountName)) {
-                showModal(`Le compte "${accountName}" est utilisé et ne peut pas être supprimé.`, [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
+            if (state.planning.transactions.some(t => t.fromAccount === accountName || t.toAccount === accountName)) {
+                showModal(`Le compte "${accountName}" est utilisé dans des transactions et ne peut pas être supprimé.`, [{text: 'OK', class: 'btn btn-primary'}]);
                 return;
             }
-            state.config.accounts = state.config.accounts.filter(acc => acc.name !== accountName);
-            renderConfig();
+            const newAccounts = state.planning.config.accounts.filter(acc => acc.name !== accountName);
+            await updateField('config.accounts', newAccounts);
         }
     });
 
-    document.getElementById('add-account-btn')?.addEventListener('click', () => {
-        state.config.accounts.push({ name: 'Nouveau Compte', repartition: 'EGAL' });
-        renderConfig();
+    document.getElementById('add-account-btn')?.addEventListener('click', async () => {
+        const newAccounts = [...state.planning.config.accounts, { name: 'Nouveau Compte', repartition: 'EGAL' }];
+        await updateField('config.accounts', newAccounts);
     });
 
-    document.getElementById('add-category-btn')?.addEventListener('click', () => {
-        state.config.categories.push({ name: 'Nouvelle Catégorie', type: 'Dépenses Variables', subcategories: ['(Autres)'] });
-        renderConfig();
+    document.getElementById('add-category-btn')?.addEventListener('click', async () => {
+        const newCategories = [...state.planning.config.categories, { name: 'Nouvelle Catégorie', type: 'Dépenses Variables', subcategories: ['(Autres)'] }];
+        await updateField('config.categories', newCategories);
     });
 
-    document.getElementById('config-categories-container')?.addEventListener('change', e => {
+    document.getElementById('config-categories-container')?.addEventListener('change', async e => {
         if (e.target.matches('.add-subcategory-input') && e.target.value.trim() !== '') {
             const catIndex = e.target.dataset.catIndex;
-            state.config.categories[catIndex].subcategories.push(e.target.value.trim());
-            e.target.value = '';
-            renderConfig();
+            const newSubcategory = e.target.value.trim();
+            const newCategories = [...state.planning.config.categories];
+            newCategories[catIndex].subcategories.push(newSubcategory);
+            await updateField('config.categories', newCategories);
         }
     });
 
-    document.getElementById('config-categories-container')?.addEventListener('click', e => {
+    document.getElementById('config-categories-container')?.addEventListener('click', async e => {
         if (e.target.matches('.delete-subcategory-btn')) {
             const catIndex = e.target.closest('[data-cat-index]').dataset.catIndex;
             const subcatName = e.target.closest('.flex').querySelector('.config-subcategory-name').value;
-            state.config.categories[catIndex].subcategories = state.config.categories[catIndex].subcategories.filter(sc => sc !== subcatName);
-            renderConfig();
+            const category = state.planning.config.categories[catIndex];
+
+            if (!category || subcatName === '(Autres)') return; // On ne peut pas supprimer la catégorie par défaut
+
+            const isUsedInTransactions = state.planning.transactions.some(t => t.subcategory === subcatName);
+            const isUsedInBudgets = Object.values(state.planning.budgets).flat().some(b => b.subcategory === subcatName);
+
+            const performDeletionAndMigration = async () => {
+                // 1. Migrer les transactions et les budgets
+                const newTransactions = state.planning.transactions.map(t =>
+                    t.subcategory === subcatName ? { ...t, subcategory: '(Autres)' } : t
+                );
+                const newBudgets = { ...state.planning.budgets };
+                for (const month in newBudgets) {
+                    newBudgets[month] = newBudgets[month].map(b =>
+                        b.subcategory === subcatName ? { ...b, subcategory: '(Autres)' } : b
+                    );
+                }
+
+                // 2. Supprimer la sous-catégorie de la configuration
+                const newCategories = JSON.parse(JSON.stringify(state.planning.config.categories)); // Copie profonde
+                newCategories[catIndex].subcategories = newCategories[catIndex].subcategories.filter(sc => sc !== subcatName);
+
+                // 3. Mettre à jour Firestore en une seule opération
+                await planningRef.update({
+                    transactions: newTransactions,
+                    budgets: newBudgets,
+                    'config.categories': newCategories
+                });
+            };
+
+            if (isUsedInTransactions || isUsedInBudgets) {
+                showModal(`Voulez-vous vraiment supprimer la sous-catégorie "${subcatName}" ? Toutes les transactions et budgets associés seront déplacés vers "(Autres)".`, [
+                    { text: 'Annuler', class: 'btn btn-secondary' },
+                    { text: 'Confirmer', class: 'btn btn-danger', callback: performDeletionAndMigration}
+                ]);
+            } else {
+                // Si elle n'est pas utilisée, la supprimer directement
+                const newCategories = JSON.parse(JSON.stringify(state.planning.config.categories));
+                newCategories[catIndex].subcategories = newCategories[catIndex].subcategories.filter(sc => sc !== subcatName);
+                await updateField('config.categories', newCategories);
+            }
+
         } else if (e.target.matches('.delete-category-btn')) {
             const categoryName = e.target.dataset.categoryName;
             if (isCategoryUsed(categoryName)) {
-                showModal(`La catégorie "${categoryName}" est utilisée et ne peut pas être supprimée.`, [{text: 'OK', class: 'bg-lime-700 text-white font-bold py-2 px-4 rounded-lg'}]);
+                showModal(`La catégorie "${categoryName}" est utilisée et ne peut pas être supprimée.`, [{text: 'OK', class: 'btn btn-primary'}]);
                 return;
             }
-            state.config.categories = state.config.categories.filter(c => c.name !== categoryName);
-            renderConfig();
+            const newCategories = state.planning.config.categories.filter(c => c.name !== categoryName);
+            await updateField('config.categories', newCategories);
         }
     });
 
@@ -666,4 +697,4 @@ document.addEventListener('DOMContentLoaded', () => {
         renderTransactions();
     });
 
-})
+});

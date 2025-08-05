@@ -1,0 +1,12 @@
+{
+  "name": "budget-app-2",
+  "version": "1.0.0",
+  "description": "Collaborative budget application",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  }
+}
