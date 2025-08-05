@@ -999,6 +999,7 @@ const renderAnnualCatchup = (transactions) => {
     const p1Name = state.config.people[0];
     const p2Name = state.config.people[1];
 
+    // --- Data Calculation (identical to original) ---
     const potInitialTarget = { 'Personnel P1': 0, 'Personnel P2': 0, 'EGAL': 0, 'PRORATA': 0 };
     const rebalancingTransactions = transactions.filter(t => t.subcategory === '(Rééquilibrage)');
     rebalancingTransactions.forEach(t => {
@@ -1047,6 +1048,98 @@ const renderAnnualCatchup = (transactions) => {
         potDeltas[potName] = roundToCent(potActual[potName] - (potFinalTarget[potName] || 0));
     });
 
+    // --- Account-level Calculation ---
+    const accountDetails = {};
+    state.config.accounts.forEach(acc => {
+        const potName = acc.repartition;
+        if (!accountDetails[potName]) {
+            accountDetails[potName] = [];
+        }
+        const actual = actualAccountBalances[acc.name] || 0;
+        // For individual accounts, the target is simply its actual balance unless it's a personal pot.
+        // The "target" for common pots is 0, their delta is what needs to be settled.
+        // The "target" for personal pots is their share of the net worth.
+        let target = actual - potDeltas[potName] * (actual / potActual[potName]);
+        if (potName !== 'Personnel P1' && potName !== 'Personnel P2') {
+             // A simpler view for common accounts: their target is their initial balance, the rest is flow.
+             const initialBalance = rebalancingTransactions.find(t => t.toAccount === acc.name)?.amount || 0;
+             target = initialBalance;
+        } else {
+            // For personal accounts, distribute the pot's target based on the account's proportion of the pot's actual balance
+            const potActualBalance = potActual[potName];
+            const potTargetBalance = potFinalTarget[potName];
+            target = (potActualBalance !== 0) ? (actual / potActualBalance) * potTargetBalance : 0;
+        }
+
+
+        accountDetails[potName].push({
+            name: acc.name,
+            actual: actual,
+            target: target,
+            delta: actual - target
+        });
+    });
+
+
+    // --- Rendering ---
+    let html = `
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+                <thead class="text-xs text-slate-500 uppercase bg-slate-50">
+                    <tr>
+                        <th class="p-2 font-semibold">Pot de Répartition</th>
+                        <th class="p-2 font-semibold text-right">Solde Réel Agrégé</th>
+                        <th class="p-2 font-semibold text-right">Solde Cible Théorique</th>
+                        <th class="p-2 font-semibold text-right">Différence</th>
+                    </tr>
+                </thead>
+                <tbody>`;
+
+    Object.keys(potActual).forEach(potName => {
+        const potHasDetails = accountDetails[potName] && accountDetails[potName].length > 0;
+        const finalTarget = potFinalTarget[potName];
+
+        html += `
+            <tr class="border-b border-slate-200">
+                <td class="p-2 font-bold">
+                    <details>
+                        <summary class="cursor-pointer">${getRepartitionLabel(potName)}</summary>
+                        ${potHasDetails ? `
+                        <div class="pl-4 mt-2">
+                            <table class="w-full text-xs">
+                                <thead class="text-slate-400">
+                                    <tr>
+                                        <th class="pb-1 font-medium text-left">Compte</th>
+                                        <th class="pb-1 font-medium text-right">Réel</th>
+                                        <th class="pb-1 font-medium text-right">Cible</th>
+                                        <th class="pb-1 font-medium text-right">Écart</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                ${accountDetails[potName].map(acc => `
+                                    <tr class="border-t border-slate-100">
+                                        <td class="py-1">${acc.name}</td>
+                                        <td class="py-1 text-right">${formatCurrency(acc.actual)}</td>
+                                        <td class="py-1 text-right text-slate-500">${formatCurrency(acc.target)}</td>
+                                        <td class="py-1 text-right font-medium ${acc.delta >= 0 ? 'text-green-500' : 'text-red-500'}">${formatCurrency(acc.delta)}</td>
+                                    </tr>
+                                `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                        ` : ''}
+                    </details>
+                </td>
+                <td class="p-2 text-right">${formatCurrency(potActual[potName])}</td>
+                <td class="p-2 text-right">${formatCurrency(finalTarget)}</td>
+                <td class="p-2 text-right font-bold ${potDeltas[potName] >= 0 ? 'text-green-600' : 'text-red-600'}">${formatCurrency(potDeltas[potName])}</td>
+            </tr>
+        `;
+    });
+
+    html += `</tbody></table></div>`;
+
+    // --- Recommended Transfers (identical to original) ---
     let sources = Object.entries(potDeltas).filter(([_, delta]) => delta > 0.01).map(([name, amount]) => ({ name, amount }));
     let sinks = Object.entries(potDeltas).filter(([_, delta]) => delta < -0.01).map(([name, amount]) => ({ name, amount: -amount }));
     const transfers = [];
@@ -1061,33 +1154,7 @@ const renderAnnualCatchup = (transactions) => {
         if (source.amount < 0.01) sources.shift();
     }
 
-    container.innerHTML = `
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm text-left">
-                <thead class="text-xs text-slate-500 uppercase bg-slate-50">
-                    <tr>
-                        <th class="p-2 font-semibold">Pot de Répartition</th>
-                        <th class="p-2 font-semibold text-right">Solde Réel Agrégé</th>
-                        <th class="p-2 font-semibold text-right">Solde Cible Théorique</th>
-                        <th class="p-2 font-semibold text-right">Différence</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${Object.keys(potActual).map(potName => {
-                        const initialTarget = potInitialTarget[potName];
-                        const finalTarget = potFinalTarget[potName];
-                        const targetHtml = initialTarget > 0 ? `${formatCurrency(finalTarget)} <br><span class="text-xs text-slate-500">(dont ${formatCurrency(initialTarget)} d'équilibre)</span>` : formatCurrency(finalTarget);
-                        return `
-                        <tr class="border-b border-slate-100">
-                            <td class="p-2 font-bold">${getRepartitionLabel(potName)}</td>
-                            <td class="p-2 text-right">${formatCurrency(potActual[potName])}</td>
-                            <td class="p-2 text-right">${targetHtml}</td>
-                            <td class="p-2 text-right font-bold ${potDeltas[potName] >= 0 ? 'text-green-600' : 'text-red-600'}">${formatCurrency(potDeltas[potName])}</td>
-                        </tr>
-                    `}).join('')}
-                </tbody>
-            </table>
-        </div>
+    html += `
         <div class="mt-6">
             <h4 class="font-bold text-slate-700">Virements de rattrapage recommandés :</h4>
             ${transfers.length === 0 ? '<p class="text-slate-500 mt-2">Aucun virement nécessaire.</p>'
@@ -1104,6 +1171,8 @@ const renderAnnualCatchup = (transactions) => {
             }
         </div>
     `;
+
+    container.innerHTML = html;
 };
 
 const renderTotalBalanceChart = (labels, totalBalance, monthlyFlows) => {

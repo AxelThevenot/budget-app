@@ -1,8 +1,23 @@
+/**
+ * @file Fichier principal de la logique applicative.
+ * Gère la persistance des données, les calculs complexes et les écouteurs d'événements globaux.
+ */
+
 // --- Data Persistence ---
+
+/**
+ * Sauvegarde l'état complet de l'application dans le localStorage du navigateur.
+ * La clé utilisée est 'budgetAppData'.
+ */
 const saveData = () => {
     localStorage.setItem('budgetAppData', JSON.stringify(state));
 };
 
+/**
+ * Charge l'état de l'application depuis le localStorage.
+ * Si des données existent, elles sont parsées et remplacent l'état actuel.
+ * Appelle ensuite `migrateState` pour assurer la compatibilité avec la version actuelle du code.
+ */
 const loadData = () => {
     const data = localStorage.getItem('budgetAppData');
     if (data) {
@@ -11,6 +26,11 @@ const loadData = () => {
     migrateState();
 };
 
+/**
+ * Assure que la structure de l'état chargé est à jour avec les nouvelles propriétés
+ * ou les valeurs par défaut qui auraient pu être ajoutées dans le code.
+ * Cela évite les erreurs dues à un état obsolète après une mise à jour de l'application.
+ */
 const migrateState = () => {
     const defaultDashboardFilters = { person: 'all', account: 'all', text: '', category: 'all', repartition: 'all' };
     const defaultTransactionFilters = { text: '', person: 'all', account: 'all', category: 'all', repartition: 'all' };
@@ -28,6 +48,7 @@ const migrateState = () => {
     state.config = state.config || {};
     state.dashboardChartState = state.dashboardChartState || { selectedType: null, selectedCategory: null };
 
+    // Assure que la sous-catégorie '(Autres)' existe pour chaque catégorie.
     if (state.config.categories) {
         state.config.categories.forEach(cat => {
             if (!cat.subcategories.includes('(Autres)')) {
@@ -38,10 +59,19 @@ const migrateState = () => {
 };
 
 // --- Data Calculation ---
+
+/**
+ * Calcule toutes les données nécessaires pour l'affichage du tableau de bord.
+ * @param {boolean} isAnnual - Si true, les calculs portent sur l'année entière, sinon sur le mois courant.
+ * @param {string} currentMonth - Le mois courant (ex: "Juillet 2025").
+ * @param {object} filters - L'objet contenant les filtres actifs pour le tableau de bord.
+ * @returns {object} Un objet contenant toutes les données agrégées et structurées pour les différents composants du dashboard.
+ */
 const getDashboardData = (isAnnual, currentMonth, filters) => {
     const allTransactions = state.transactions;
     const budgetItems = isAnnual ? Object.values(state.budgets).flat() : state.budgets[currentMonth] || [];
 
+    // Applique les filtres sur les transactions
     let filteredTransactions = allTransactions.filter(t => t.subcategory !== '(Rééquilibrage)');
     if (!isAnnual) {
         filteredTransactions = filteredTransactions.filter(t => getMonthYear(new Date(t.date)) === currentMonth);
@@ -54,12 +84,14 @@ const getDashboardData = (isAnnual, currentMonth, filters) => {
         if (filters.person !== 'all') filteredTransactions = filteredTransactions.filter(t => t.author === filters.person);
     }
 
+    // Calcule les KPIs principaux
     const totalIncome = filteredTransactions.filter(t => getCatType(t.category) === 'Revenus').reduce((s, t) => s + t.amount, 0);
     const totalExpenses = filteredTransactions.filter(t => ['Frais Fixes', 'Dépenses Variables', 'Crédits / Dettes'].includes(getCatType(t.category))).reduce((s, t) => s + t.amount, 0);
     const totalPlannedSavings = filteredTransactions.filter(t => getCatType(t.category) === 'Epargne & Investissement').reduce((s, t) => s + t.amount, 0);
     const remainder = totalIncome - totalExpenses - totalPlannedSavings;
     const totalSavings = totalPlannedSavings + remainder;
 
+    // Construit la structure hiérarchique pour la vue "Budget Restant"
     const hierarchicalData = {};
     const relevantTypes = state.config.types.filter(t => !['Revenus', 'Virement'].includes(t));
     relevantTypes.forEach(type => {
@@ -72,6 +104,7 @@ const getDashboardData = (isAnnual, currentMonth, filters) => {
         });
     });
 
+    // Remplit la structure avec les données budgétées et réelles
     budgetItems.forEach(item => {
         const catInfo = state.config.categories.find(c => c.subcategories.includes(item.subcategory));
         if (catInfo && relevantTypes.includes(catInfo.type)) {
@@ -89,6 +122,7 @@ const getDashboardData = (isAnnual, currentMonth, filters) => {
         }
     });
 
+    // Agrège les totaux pour les catégories et les types
     Object.keys(hierarchicalData).forEach(type => {
         Object.keys(hierarchicalData[type].categories).forEach(category => {
             let catBudgeted = 0, catActual = 0;
@@ -108,6 +142,7 @@ const getDashboardData = (isAnnual, currentMonth, filters) => {
         hierarchicalData[type].actual = typeActual;
     });
 
+    // Calcule les données pour le graphique "Bilan par Personne"
     const p1Name = state.config.people[0];
     const p2Name = state.config.people[1];
     const periodTransactions = (isAnnual ? allTransactions : allTransactions.filter(t => getMonthYear(new Date(t.date)) === currentMonth)).filter(t => t.subcategory !== '(Rééquilibrage)');
@@ -151,6 +186,7 @@ const getDashboardData = (isAnnual, currentMonth, filters) => {
         ]
     };
 
+    // Prépare les données pour le graphique interactif avec "drilldown"
     const { selectedType, selectedCategory } = state.dashboardChartState;
     const typeSpendData = {};
     filteredTransactions.filter(t => !['Revenus', 'Virement'].includes(getCatType(t.category))).forEach(t => {
@@ -173,6 +209,7 @@ const getDashboardData = (isAnnual, currentMonth, filters) => {
         });
     }
 
+    // Prépare les données pour l'analyse des revenus
     const incomeHierarchicalData = {};
     const incomeTransactions = filteredTransactions.filter(t => getCatType(t.category) === 'Revenus');
     const totalUserIncome = { [p1Name]: 0, [p2Name]: 0 };
@@ -218,6 +255,10 @@ const getDashboardData = (isAnnual, currentMonth, filters) => {
     };
 };
 
+/**
+ * Calcule les données nécessaires pour les graphiques de la vue "Comptes".
+ * @returns {object} Un objet contenant les labels (mois), le solde total, les flux mensuels et l'évolution de chaque compte.
+ */
 const getAccountsChartData = () => {
     const transactions = state.transactions.sort((a, b) => new Date(a.date) - new Date(b.date));
     if (transactions.length === 0) return { labels: [], totalBalance: [], monthlyFlows: { income: [], outflows: [] }, accountEvolution: {} };
@@ -268,6 +309,11 @@ const getAccountsChartData = () => {
     };
 };
 
+/**
+ * Vérifie si une catégorie ou ses sous-catégories sont utilisées dans les transactions ou les budgets.
+ * @param {string} categoryName - Le nom de la catégorie à vérifier.
+ * @returns {boolean} True si la catégorie est utilisée, sinon false.
+ */
 const isCategoryUsed = (categoryName) => {
     const category = state.config.categories.find(c => c.name === categoryName);
     if (!category) return false;
@@ -276,11 +322,17 @@ const isCategoryUsed = (categoryName) => {
 };
 
 // --- Event Listeners ---
+
+/**
+ * Initialise l'application une fois le DOM chargé.
+ * Charge les données, enregistre les écouteurs d'événements principaux et lance le premier rendu.
+ */
 document.addEventListener('DOMContentLoaded', () => {
     Chart.register(ChartDataLabels);
     loadData();
     renderAll();
 
+    // Navigation principale
     document.getElementById('main-nav')?.addEventListener('click', (e) => {
         if (e.target.matches('.nav-link')) {
             state.currentView = e.target.dataset.view;
@@ -288,9 +340,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // Boutons d'ajout
     document.getElementById('show-add-transaction-modal-btn')?.addEventListener('click', () => openTransactionModal(null));
     document.getElementById('show-add-transfer-modal-btn')?.addEventListener('click', () => openTransferModal(null));
 
+    // Gestion des événements de la vue Planification (édition, ajout, suppression)
     document.getElementById('planning-container')?.addEventListener('change', (e) => {
         if (e.target.matches('.budget-item-desc, .budget-item-subcategory, .budget-item-repartition, .budget-item-amount')) {
             const row = e.target.closest('tr');
@@ -355,6 +409,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // Verrouillage/Déverrouillage du budget
     document.getElementById('planning-lock-btn')?.addEventListener('click', () => {
         const month = state.currentMonth;
         state.planningLocked[month] = !state.planningLocked[month];
@@ -362,6 +417,7 @@ document.addEventListener('DOMContentLoaded', () => {
         saveData();
     });
 
+    // Clic sur une ligne de transaction ou de virement pour édition
     document.getElementById('transactions-table-body')?.addEventListener('click', (e) => {
         const row = e.target.closest('.transaction-row');
         if (row) {
@@ -379,6 +435,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (row) openTransferModal(parseInt(row.dataset.id));
     });
 
+    // Soumission des formulaires de modale
     document.getElementById('edit-transaction-form')?.addEventListener('submit', (e) => {
         e.preventDefault();
         const id = document.getElementById('edit-trans-id').value;
@@ -425,6 +482,7 @@ document.addEventListener('DOMContentLoaded', () => {
         closeEditTransferModal();
     });
 
+    // Annulation et suppression depuis les modales
     document.getElementById('cancel-edit-btn')?.addEventListener('click', closeEditTransactionModal);
     document.getElementById('cancel-edit-transfer-btn')?.addEventListener('click', closeEditTransferModal);
 
@@ -454,6 +512,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ]);
     });
 
+    // Gestion des événements de la vue Configuration
     document.getElementById('save-config-people-btn')?.addEventListener('click', () => {
         state.config.people = [document.getElementById('person1-name').value, document.getElementById('person2-name').value];
         saveData();
@@ -535,6 +594,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // Gestion des filtres et toggles
     document.getElementById('dashboard-period-toggle')?.addEventListener('click', e => {
         if (e.target.matches('.period-btn')) {
             state.dashboardPeriod = e.target.dataset.period;

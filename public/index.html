@@ -59,15 +59,9 @@
                 <!-- Main Grid -->
                 <div class="grid grid-cols-1 lg:grid-cols-5 gap-6 mt-6">
                     <!-- Left Column: Piloting -->
-                    <div class="lg:col-span-3 space-y-6">
-                        <div class="card">
-                            <h3 class="text-xl font-bold mb-4">Budget Restant</h3>
-                            <div id="expense-analysis-container" class="space-y-2"></div>
-                        </div>
-                        <div class="card">
-                            <h3 class="text-xl font-bold mb-4">Analyse des Revenus</h3>
-                            <div id="income-analysis-container" class="space-y-2"></div>
-                        </div>
+                    <div class="lg:col-span-3 card">
+                        <h3 class="text-xl font-bold mb-4">Budget Restant</h3>
+                        <div id="expense-analysis-container" class="space-y-2"></div>
                     </div>
 
                     <!-- Right Column: Analysis -->
@@ -264,8 +258,8 @@
             </div>
 
             <!-- Docs View -->
-            <div id="docs-view" class="view hidden">
-                <div class="prose max-w-full p-4 md:p-6 lg:p-8">
+            <div id="docs-view" class="view hidden card">
+                <div class="prose max-w-full">
                     <h1>Guide d'Utilisation de l'Application Budgétaire</h1>
 
                     <h2>1. La Philosophie : Le Budget Base Zéro</h2>
@@ -280,21 +274,21 @@
                     <ul>
                         <li><strong>Personnes :</strong> Nommez les deux membres du foyer.</li>
                         <li><strong>Comptes :</strong> Listez vos comptes bancaires réels (personnels, communs). Chaque compte a un mode de répartition par défaut qui aide à automatiser la saisie.</li>
-                        <li><strong>Catégories :</strong> Personnalisez vos postes de dépenses pour qu'ils reflètent votre style de vie. La catégorie <strong>Virements Internes</strong> et ses sous-catégories principales sont protégées car elles sont essentielles au bon fonctionnement des calculs.</li>
+                        <li><strong>Catégories :</strong> Personnalisez vos postes de dépenses pour qu'ils reflètent votre style de vie.</li>
                     </ul>
 
                     <h3>Étape 2 : Établir vos Soldes de Départ (Important)</h3>
                     <p>Pour que l'application reflète la réalité, vous devez indiquer vos soldes initiaux. C'est la seule fois où vous aurez besoin de le faire manuellement.</p>
                     <ol>
-                        <li>Allez dans l'onglet <strong>💳 Comptes</strong>.</li>
-                        <li>Cliquez sur <strong>+ Ajouter un Virement</strong>.</li>
+                        <li>Allez dans l'onglet <strong>✍️ Transactions</strong> et cliquez sur <strong>+ Ajouter une Opération</strong>.</li>
                         <li>Créez une transaction pour <strong>chaque compte</strong> :
                             <ul>
                                 <li><strong>Description :</strong> "Solde initial"</li>
                                 <li><strong>Montant :</strong> Le solde actuel de votre compte en banque.</li>
                                 <li><strong>Date :</strong> La date du jour.</li>
                                 <li><strong>Catégorie :</strong> Virements Internes</li>
-                                <li><strong>Sous-catégorie :</strong> <strong>(Rééquilibrage)</strong>. C'est crucial, cela indique à l'application que ce n'est pas un revenu mais un état de départ. Le champ "Du Compte" passera automatiquement à "Externe".</li>
+                                <li><strong>Sous-catégorie :</strong> <strong>(Rééquilibrage)</strong>. C'est crucial, cela indique à l'application que ce n'est pas un revenu mais un état de départ.</li>
+                                <li><strong>Du Compte :</strong> Externe</li>
                                 <li><strong>Au Compte :</strong> Le compte que vous initialisez.</li>
                             </ul>
                         </li>
@@ -314,7 +308,7 @@
                     <p>Dans l'onglet <strong>✍️ Transactions</strong>, enregistrez chaque opération (dépense ou revenu) au fur et à mesure qu'elle se produit. Soyez rigoureux, la qualité de votre suivi en dépend.</p>
 
                     <h3>Étape 5 : Analyse et Rattrapage (Fin de mois / Fin d'année)</h3>
-                    <p>Dans l'onglet <strong>💳 Comptes</strong>, la section <strong>"Rattrapage Annuel des Comptes"</strong> devient votre outil de clôture. Il vous indique précisément les virements à effectuer entre vos comptes pour que la réalité colle à la théorie de vos répartitions (Prorata, 50/50, etc.), en partant des soldes que vous avez initialisés.</p>
+                    <p>Dans l'onglet <strong>💳 Comptes</strong>, la section <strong>"Rattrapage Annuel des Comptes"</strong> devient votre outil de clôture. Il vous indique précisément les virements à effectuer entre vos comptes pour que la réalité colle à la théorie de vos répartitions (Prorata, 50/50, etc.).</p>
                     <p>Le but est de s'assurer que l'argent épargné par chaque personne se retrouve bien sur son compte personnel, et que les dépenses communes ont été correctement financées par chacun selon les règles que vous avez définies.</p>
                 </div>
             </div>
@@ -325,83 +319,6 @@
             <!-- Docs View -->
             <div id="docs-view" class="view hidden card prose max-w-full"></div>
         </main>
-
-        <!-- Docs View (Custom Layout) -->
-        <div id="docs-view" class="view hidden">
-            <div class="docs-container">
-                <nav class="docs-sidebar">
-                    <h3 class="font-bold mb-4">Navigation</h3>
-                    <ul>
-                        <li><a href="#doc-philosophie" class="doc-nav-link active">Philosophie</a></li>
-                        <li><a href="#doc-processus" class="doc-nav-link">Le Processus</a></li>
-                        <li><a href="#doc-config" class="doc-nav-link">Étape 1: Configuration</a></li>
-                        <li><a href="#doc-soldes" class="doc-nav-link">Étape 2: Soldes de Départ</a></li>
-                        <li><a href="#doc-planning" class="doc-nav-link">Étape 3: Planification</a></li>
-                        <li><a href="#doc-saisie" class="doc-nav-link">Étape 4: Saisie du Réel</a></li>
-                        <li><a href="#doc-analyse" class="doc-nav-link">Étape 5: Analyse & Rattrapage</a></li>
-                    </ul>
-                </nav>
-                <article class="docs-content prose max-w-full">
-                    <section id="doc-philosophie">
-                        <h2>1. La Philosophie : Le Budget Base Zéro</h2>
-                        <p>L'objectif de cet outil n'est pas de suivre passivement vos dépenses, mais de donner une mission à chaque euro avant même qu'il ne soit dépensé. C'est le principe du <strong>budget base zéro</strong>. L'équation d'or est simple :</p>
-                        <p class="text-center font-semibold text-xl">Revenus Planifiés - Sorties Planifiées = 0 €</p>
-                        <p>Une "sortie" n'est pas seulement une dépense. C'est toute affectation d'argent : frais fixes, dépenses variables, remboursements de dettes, et surtout, <strong>l'épargne</strong>. Vous décidez de "dépenser" en épargne, ce n'est pas ce qu'il reste à la fin.</p>
-                    </section>
-                    <section id="doc-processus">
-                        <h2>2. Le Processus en 5 Étapes</h2>
-                        <p>Suivre ces étapes vous garantit une utilisation optimale de l'application.</p>
-                    </section>
-                    <section id="doc-config">
-                        <h3>Étape 1 : Configuration Initiale (Une seule fois)</h3>
-                        <p>Rendez-vous dans l'onglet <strong>⚙️ Configuration</strong> pour paramétrer l'application :</p>
-                        <ul>
-                            <li><strong>Personnes :</strong> Nommez les deux membres du foyer.</li>
-                            <li><strong>Comptes :</strong> Listez vos comptes bancaires réels (personnels, communs). Chaque compte a un mode de répartition par défaut qui aide à automatiser la saisie.</li>
-                            <li><strong>Catégories :</strong> Personnalisez vos postes de dépenses pour qu'ils reflètent votre style de vie. La catégorie <strong>Virements Internes</strong> et ses sous-catégories principales sont protégées car elles sont essentielles au bon fonctionnement des calculs.</li>
-                        </ul>
-                    </section>
-                    <section id="doc-soldes">
-                        <h3>Étape 2 : Établir vos Soldes de Départ (Important)</h3>
-                        <p>Pour que l'application reflète la réalité, vous devez indiquer vos soldes initiaux. C'est la seule fois où vous aurez besoin de le faire manuellement.</p>
-                        <ol>
-                            <li>Allez dans l'onglet <strong>💳 Comptes</strong>.</li>
-                            <li>Cliquez sur <strong>+ Ajouter un Virement</strong>.</li>
-                            <li>Créez une transaction pour <strong>chaque compte</strong> :
-                                <ul>
-                                    <li><strong>Description :</strong> "Solde initial"</li>
-                                    <li><strong>Montant :</strong> Le solde actuel de votre compte en banque.</li>
-                                    <li><strong>Date :</strong> La date du jour.</li>
-                                    <li><strong>Catégorie :</strong> Virements Internes</li>
-                                    <li><strong>Sous-catégorie :</strong> <strong>(Rééquilibrage)</strong>. C'est crucial, cela indique à l'application que ce n'est pas un revenu mais un état de départ. Le champ "Du Compte" passera automatiquement à "Externe".</li>
-                                    <li><strong>Au Compte :</strong> Le compte que vous initialisez.</li>
-                                </ul>
-                            </li>
-                        </ol>
-                        <p class="font-semibold">Cette opération "ancre" les soldes de l'application sur vos soldes réels.</p>
-                    </section>
-                    <section id="doc-planning">
-                        <h3>Étape 3 : Planification Mensuelle (Début de mois)</h3>
-                        <p>Dans l'onglet <strong>🗓️ Planification</strong> :</p>
-                        <ol>
-                            <li>Cliquez sur <strong>Déverrouiller</strong>.</li>
-                            <li>Listez tous vos revenus et toutes vos sorties prévues (dépenses, épargne...).</li>
-                            <li>Ajustez les montants jusqu'à ce que l'indicateur <strong>"Reste à allouer"</strong> soit à <strong>0,00 €</strong>.</li>
-                            <li>Une fois satisfait, cliquez sur <strong>Verrouiller</strong>. Votre plan devient votre tableau de bord pour le mois.</li>
-                        </ol>
-                    </section>
-                    <section id="doc-saisie">
-                        <h3>Étape 4 : Saisie du Réel (Au quotidien)</h3>
-                        <p>Dans l'onglet <strong>✍️ Transactions</strong>, enregistrez chaque opération (dépense ou revenu) au fur et à mesure qu'elle se produit. Soyez rigoureux, la qualité de votre suivi en dépend.</p>
-                    </section>
-                    <section id="doc-analyse">
-                        <h3>Étape 5 : Analyse et Rattrapage (Fin de mois / Fin d'année)</h3>
-                        <p>Dans l'onglet <strong>💳 Comptes</strong>, la section <strong>"Rattrapage Annuel des Comptes"</strong> devient votre outil de clôture. Il vous indique précisément les virements à effectuer entre vos comptes pour que la réalité colle à la théorie de vos répartitions (Prorata, 50/50, etc.), en partant des soldes que vous avez initialisés.</p>
-                        <p>Le but est de s'assurer que l'argent épargné par chaque personne se retrouve bien sur son compte personnel, et que les dépenses communes ont été correctement financées par chacun selon les règles que vous avez définies.</p>
-                    </section>
-                </article>
-            </div>
-        </div>
     </div>
 
     <!-- Edit Transaction Modal -->

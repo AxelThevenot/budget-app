@@ -1,4 +1,24 @@
+/**
+ * @file Ce fichier centralise l'état global de l'application et la configuration initiale.
+ * Il sert de "source de vérité unique" pour toutes les données manipulées par l'application.
+ */
+
 // --- State & Configuration ---
+
+/**
+ * @type {object} state - L'objet principal contenant l'état dynamique de l'application.
+ * @property {string} currentView - La vue actuellement affichée à l'utilisateur (ex: 'dashboard', 'transactions').
+ * @property {string} currentMonth - Le mois sélectionné pour l'affichage des données (ex: "Juillet 2025").
+ * @property {string} dashboardPeriod - La période de temps sélectionnée pour le tableau de bord ('monthly' ou 'annual').
+ * @property {string} transactionsViewPeriod - La période de temps sélectionnée pour la vue des transactions.
+ * @property {object} planningLocked - Un objet qui suit l'état de verrouillage pour chaque mois. (ex: {"Juillet 2025": true}).
+ * @property {object} dashboardFilters - Les filtres actuellement appliqués sur le tableau de bord.
+ * @property {object} transactionFilters - Les filtres actuellement appliqués sur la vue des transactions.
+ * @property {object} dashboardChartState - L'état du graphique interactif du tableau de bord (pour le drilldown).
+ * @property {object} config - La configuration de base de l'application (utilisateurs, comptes, catégories).
+ * @property {Array<object>} transactions - La liste de toutes les transactions enregistrées.
+ * @property {object} budgets - Un objet contenant les budgets pour chaque mois.
+ */
 let state = {
     currentView: 'dashboard',
     currentMonth: 'Juillet 2025',
@@ -121,6 +141,10 @@ let state = {
     }
 };
 
+/**
+ * @type {object} charts - Un objet pour stocker les instances des graphiques Chart.js
+ * afin de pouvoir les détruire et les recréer proprement lors des mises à jour.
+ */
 let charts = {
     // Dashboard
     personalBreakdown: null,
@@ -132,6 +156,9 @@ let charts = {
     accountEvolution: null,
 };
 
+/**
+ * @type {object} COLORS - Une palette de couleurs utilisée pour la cohérence des graphiques et de l'UI.
+ */
 const COLORS = {
     REVENUS: '#4d7c0f',
     EPARGNE: '#2563eb',
