@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Accueil - Budget App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="bg-slate-50">
+
+    <div class="container mx-auto p-4 md:p-6 lg:p-8 max-w-4xl">
+        <header class="flex justify-between items-center mb-8">
+            <div>
+                <h1 class="text-3xl md:text-4xl font-bold text-slate-900">Mes Plannings</h1>
+                <p class="text-slate-500 mt-1">Sélectionnez un planning à gérer ou créez-en un nouveau.</p>
+            </div>
+            <a href="#" onclick="signOut()" class="text-sm text-slate-600 hover:text-slate-900">Déconnexion</a>
+        </header>
+
+        <main>
+            <div class="mb-8">
+                <button id="new-planning-btn" class="btn btn-primary">
+                    + Créer un nouveau planning
+                </button>
+            </div>
+
+            <div id="plannings-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- La liste des plannings sera injectée ici par JavaScript -->
+            </div>
+        </main>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+    <script src="/firebase-config.js"></script>
+    <script src="/auth.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            firebase.auth().onAuthStateChanged(user => {
+                if (user) {
+                    loadPlannings(user.uid);
+                    setupNewPlanningButton(user.uid);
+                } else {
+                    // The checkAuthState in auth.js will handle redirection
+                    console.log("No user logged in.");
+                }
+            });
+        });
+
+        function loadPlannings(userId) {
+            const planningsList = document.getElementById('plannings-list');
+            planningsList.innerHTML = ''; // Clear previous list
+
+            db.collection('plannings').where('userId', '==', userId).get()
+                .then(snapshot => {
+                    if (snapshot.empty) {
+                        planningsList.innerHTML = `<p class="text-slate-500 col-span-full">Vous n'avez encore aucun planning. Créez-en un pour commencer !</p>`;
+                        return;
+                    }
+                    const plannings = [];
+                    snapshot.forEach(doc => {
+                        plannings.push({ id: doc.id, ...doc.data() });
+                    });
+
+                    plannings.sort((a, b) => new Date(b.lastModified) - new Date(a.lastModified));
+
+                    plannings.forEach(planning => {
+                        const card = document.createElement('a');
+                        card.href = `/planning/${planning.id}`;
+                        card.className = 'card hover:shadow-lg hover:-translate-y-1 transition-all duration-200 block';
+                        card.innerHTML = `
+                            <h3 class="font-bold text-xl text-slate-800">${planning.name || 'Planning sans nom'}</h3>
+                            <p class="text-sm text-slate-400 mt-1">Dernière modification: ${new Date(planning.lastModified).toLocaleDateString('fr-FR')}</p>
+                        `;
+                        planningsList.appendChild(card);
+                    });
+                });
+        }
+
+        function setupNewPlanningButton(userId) {
+            document.getElementById('new-planning-btn').addEventListener('click', async () => {
+                const planningName = prompt("Entrez un nom pour votre nouveau planning :", "Budget Familial");
+                if (planningName) {
+
+                    const p1Name = "Ada";
+                    const p2Name = "Spooky";
+
+                    const planningData = {
+                        userId: userId,
+                        name: planningName,
+                        lastModified: new Date().toISOString(),
+                        config: {
+                            people: [p1Name, p2Name],
+                            accounts: [
+                                { name: 'Compte Personnel Ada', repartition: 'Personnel (Personne 1)' },
+                                { name: 'Compte Personnel Spooky', repartition: 'Personnel (Personne 2)' },
+                                { name: 'Compte Commun', repartition: 'PRORATA' },
+                            ],
+                            repartitionModes: ['PRORATA', 'EGAL', 'Personnel (Personne 1)', 'Personnel (Personne 2)'],
+                            types: ['Revenus', 'Frais Fixes', 'Dépenses Variables', 'Crédits / Dettes', 'Epargne & Investissement', 'Virement'],
+                            categories: [
+                                { type: 'Revenus', name: 'Salaires & Primes', subcategories: ['Salaire', 'Primes', 'Revenus Locatifs', 'Autres Revenus'] },
+                                { type: 'Frais Fixes', name: 'Logement', subcategories: ['Loyer / Crédit', 'Charges de copropriété', 'Assurance Habitation', 'Taxe Foncière', 'Taxe Habitation', 'Autres Logement'] },
+                                { type: 'Frais Fixes', name: 'Énergies & Communications', subcategories: ['Électricité', 'Gaz', 'Eau', 'Internet', 'Abonnements Téléphoniques', 'Autres Communications'] },
+                                { type: 'Frais Fixes', name: 'Assurances & Mutuelle', subcategories: ['Mutuelle Santé', 'Assurance Auto', 'Assurance Moto', 'Autres Assurances'] },
+                                { type: 'Dépenses Variables', name: 'Quotidien', subcategories: ['Supermarché', 'Boulangerie', 'Marché', 'Produits Ménagers', 'Autres Quotidien'] },
+                                { type: 'Dépenses Variables', name: 'Transports', subcategories: ['Essence / Recharge', 'Transports en commun', 'Entretien Véhicule', 'Péages & Parking', 'Autres Transports'] },
+                                { type: 'Dépenses Variables', name: 'Loisirs & Sorties', subcategories: ['Restaurants & Bars', 'Cinéma & Spectacles', 'Activités Sportives', 'Vacances', 'Hobbies', 'Autres Loisirs'] },
+                                { type: 'Dépenses Variables', name: 'Shopping', subcategories: ['Vêtements & Chaussures', 'High-Tech', 'Maison & Déco', 'Cadeaux', 'Divers'] },
+                                { type: 'Dépenses Variables', name: 'Santé', subcategories: ['Pharmacie', 'Médecin', 'Soins divers', 'Autres Santé'] },
+                                { type: 'Dépenses Variables', name: 'Enfants', subcategories: ['Frais de garde', 'Scolarité', 'Activités extra-scolaires', 'Vêtements & Jouets', 'Autres Enfants'] },
+                                { type: 'Dépenses Variables', name: 'Divers', subcategories: ['Frais Bancaires', 'Abonnements (Streaming, etc)', 'Dons', 'Autres Dépenses'] },
+                                { type: 'Crédits / Dettes', name: 'Remboursements', subcategories: ['Crédit Immobilier', 'Crédit Auto', 'Crédit Consommation', 'Dette Familiale', 'Autres Dettes'] },
+                                { type: 'Epargne & Investissement', name: 'Placements & Provisions', subcategories: ['Livret A', 'PEA', 'Assurance Vie', 'Épargne Retraite', 'Provision Impôts', 'Provision Vacances', 'Autres Placements'] },
+                                { type: 'Virement', name: 'Virements Internes', subcategories: ['Rattrapage', 'Versement Initial', 'Rééquilibrage'] },
+                            ]
+                        },
+                        planningLocked: {},
+                        currentView: 'dashboard',
+                        currentMonth: new Date().toLocaleString('fr-FR', { month: 'long', year: 'numeric' }).replace(/^\w/, c => c.toUpperCase()),
+                        dashboardFilters: { person: 'all', accounts: [] }
+                    };
+
+                    const docRef = await db.collection('plannings').add(planningData);
+
+                    // const julyBudgets = [
+                    //     // REVENUS (Total: 6000€)
+                    //     { description: `Salaire ${p1Name}`, subcategory: 'Salaire', amount: 3200, repartition: `Personnel (Personne 1)`, month: "Juillet 2025" },
+                    //     { description: `Salaire ${p2Name}`, subcategory: 'Salaire', amount: 2800, repartition: `Personnel (Personne 2)`, month: "Juillet 2025" },
+//
+                    //     // ÉPARGNE (Total: 900€, soit 15% des revenus)
+                    //     { description: `Épargne PEA ${p1Name}`, subcategory: 'PEA', amount: 500, repartition: `Personnel (Personne 1)`, month: "Juillet 2025" },
+                    //     { description: `Épargne Livret A ${p2Name}`, subcategory: 'Livret A', amount: 400, repartition: `Personnel (Personne 2)`, month: "Juillet 2025" },
+//
+                    //     // DÉPENSES PRORATA (Total: 2500€, soit 49% des dépenses totales)
+                    //     { description: 'Loyer', subcategory: 'Loyer / Crédit', amount: 1300, repartition: 'PRORATA', month: "Juillet 2025" },
+                    //     { description: 'Courses', subcategory: 'Supermarché', amount: 700, repartition: 'PRORATA', month: "Juillet 2025" },
+                    //     { description: 'Crédit Auto', subcategory: 'Crédit Auto', amount: 350, repartition: 'PRORATA', month: "Juillet 2025" },
+                    //     { description: 'Internet', subcategory: 'Internet', amount: 50, repartition: 'PRORATA', month: "Juillet 2025" },
+                    //     { description: 'Électricité', subcategory: 'Électricité', amount: 100, repartition: 'PRORATA', month: "Juillet 2025" },
+//
+                    //     // DÉPENSES PERSONNELLES (Total: 2600€)
+                    //     { description: `Restaurants ${p1Name}`, subcategory: 'Restaurants & Bars', amount: 500, repartition: `Personnel (Personne 1)`, month: "Juillet 2025" },
+                    //     { description: `Hobbies ${p1Name}`, subcategory: 'Hobbies', amount: 300, repartition: `Personnel (Personne 1)`, month: "Juillet 2025" },
+                    //     { description: `Shopping ${p1Name}`, subcategory: 'Vêtements & Chaussures', amount: 400, repartition: `Personnel (Personne 1)`, month: "Juillet 2025" },
+                    //     { description: `Sport ${p2Name}`, subcategory: 'Activités Sportives', amount: 600, repartition: `Personnel (Personne 2)`, month: "Juillet 2025" },
+                    //     { description: `High-Tech ${p2Name}`, subcategory: 'High-Tech', amount: 700, repartition: `Personnel (Personne 2)`, month: "Juillet 2025" },
+                    //     { description: `Transports ${p2Name}`, subcategory: 'Transports en commun', amount: 100, repartition: `Personnel (Personne 2)`, month: "Juillet 2025" }
+                    // ];
+//
+                    // const augBudgets = [
+                    //     // REVENUS (Total: 6200€)
+                    //     { description: `Salaire ${p1Name}`, subcategory: 'Salaire', amount: 3200, repartition: `Personnel (Personne 1)`, month: "Août 2025" },
+                    //     { description: `Salaire ${p2Name}`, subcategory: 'Salaire', amount: 3000, repartition: `Personnel (Personse 2)`, month: "Août 2025" },
+//
+                    //     // ÉPARGNE (Total: 950€, soit 15.3% des revenus)
+                    //     { description: `Épargne Assurance Vie ${p1Name}`, subcategory: 'Assurance Vie', amount: 550, repartition: `Personnel (Personne 1)`, month: "Août 2025" },
+                    //     { description: `Provision Vacances ${p2Name}`, subcategory: 'Provision Vacances', amount: 400, repartition: `Personnel (Personne 2)`, month: "Août 2025" },
+//
+                    //     // DÉPENSES PRORATA (Total: 2660€, soit 50.6% des dépenses totales)
+                    //     { description: 'Loyer', subcategory: 'Loyer / Crédit', amount: 1300, repartition: 'PRORATA', month: "Août 2025" },
+                    //     { description: 'Courses', subcategory: 'Supermarché', amount: 800, repartition: 'PRORATA', month: "Août 2025" },
+                    //     { description: 'Crédit Auto', subcategory: 'Crédit Auto', amount: 350, repartition: 'PRORATA', month: "Août 2025" },
+                    //     { description: 'Assurance Habitation', subcategory: 'Assurance Habitation', amount: 60, repartition: 'PRORATA', month: "Août 2025" },
+                    //     { description: 'Abonnements Streaming', subcategory: 'Abonnements (Streaming, etc)', amount: 150, repartition: 'PRORATA', month: "Août 2025" },
+//
+                    //     // DÉPENSES PERSONNELLES (Total: 2590€)
+                    //     { description: `Santé ${p1Name}`, subcategory: 'Pharmacie', amount: 150, repartition: `Personnel (Personne 1)`, month: "Août 2025" },
+                    //     { description: `Cadeaux ${p1Name}`, subcategory: 'Cadeaux', amount: 250, repartition: `Personnel (Personne 1)`, month: "Août 2025" },
+                    //     { description: `Sorties ${p1Name}`, subcategory: 'Restaurants & Bars', amount: 800, repartition: `Personnel (Personne 1)`, month: "Août 2025" },
+                    //     { description: `Spectacles ${p2Name}`, subcategory: 'Cinéma & Spectacles', amount: 500, repartition: `Personnel (Personne 2)`, month: "Août 2025" },
+                    //     { description: `Shopping Divers ${p2Name}`, subcategory: 'Divers', amount: 590, repartition: `Personnel (Personne 2)`, month: "Août 2025" },
+                    //     { description: `Essence ${p2Name}`, subcategory: 'Essence / Recharge', amount: 300, repartition: `Personnel (Personne 2)`, month: "Août 2025" }
+                    // ];
+//
+                    // const julyTransactions = [
+                    //     // Transactions de Juillet 2025
+                    //     { date: '2025-07-01', description: `Salaire ${p1Name}`, amount: 3200, category: 'Salaires & Primes', subcategory: 'Salaire', payer: p1Name, account: 'Compte Personnel Ada' },
+                    //     { date: '2025-07-01', description: `Salaire ${p2Name}`, amount: 2800, category: 'Salaires & Primes', subcategory: 'Salaire', payer: p2Name, account: 'Compte Personnel Spooky' },
+                    //     { date: '2025-07-02', description: 'Versement au pot commun', amount: 1333, category: 'Virements Internes', subcategory: 'Versement Initial', payer: 'Compte Personnel Ada', account: 'Compte Commun' },
+                    //     { date: '2025-07-02', description: 'Versement au pot commun', amount: 1167, category: 'Virements Internes', subcategory: 'Versement Initial', payer: 'Compte Personnel Spooky', account: 'Compte Commun' },
+                    //     { date: '2025-07-05', description: 'Loyer', amount: 1300, category: 'Logement', subcategory: 'Loyer / Crédit', payer: p1Name, account: 'Compte Commun' },
+                    //     { date: '2025-07-10', description: 'Courses de la semaine', amount: 180, category: 'Quotidien', subcategory: 'Supermarché', payer: p2Name, account: 'Compte Commun' },
+                    //     { date: '2025-07-15', description: 'Mensualité voiture', amount: 350, category: 'Remboursements', subcategory: 'Crédit Auto', payer: p1Name, account: 'Compte Commun' },
+                    //     { date: '2025-07-18', description: `Restaurant entre amis`, amount: 120, category: 'Loisirs & Sorties', subcategory: 'Restaurants & Bars', payer: p1Name, account: 'Compte Personnel Ada' },
+                    //     { date: '2025-07-20', description: `Abonnement salle de sport`, amount: 550, category: 'Loisirs & Sorties', subcategory: 'Activités Sportives', payer: p2Name, account: 'Compte Personnel Spooky' },
+                    //     { date: '2025-07-22', description: 'Grandes courses', amount: 450, category: 'Quotidien', subcategory: 'Supermarché', payer: p1Name, account: 'Compte Commun' },
+                    //     { date: '2025-07-28', description: `Virement PEA`, amount: 500, category: 'Placements & Provisions', subcategory: 'PEA', payer: p1Name, account: 'Compte Personnel Ada' },
+                    //     { date: '2025-07-28', description: `Virement Livret A`, amount: 400, category: 'Placements & Provisions', subcategory: 'Livret A', payer: p2Name, account: 'Compte Personnel Spooky' },
+//
+                    //     // Transactions d'Août 2025
+                    //     { date: '2025-08-01', description: `Salaire ${p1Name}`, amount: 3200, category: 'Salaires & Primes', subcategory: 'Salaire', payer: p1Name, account: 'Compte Personnel Ada' },
+                    //     { date: '2025-08-01', description: `Salaire ${p2Name}`, amount: 3000, category: 'Salaires & Primes', subcategory: 'Salaire', payer: p2Name, account: 'Compte Personnel Spooky' },
+                    //     { date: '2025-08-02', description: 'Versement au pot commun', amount: 1373, category: 'Virements Internes', subcategory: 'Versement Initial', payer: 'Compte Personnel Ada', account: 'Compte Commun' },
+                    //     { date: '2025-08-02', description: 'Versement au pot commun', amount: 1287, category: 'Virements Internes', subcategory: 'Versement Initial', payer: 'Compte Personnel Spooky', account: 'Compte Commun' },
+                    //     { date: '2025-08-05', description: 'Loyer', amount: 1300, category: 'Logement', subcategory: 'Loyer / Crédit', payer: p1Name, account: 'Compte Commun' },
+                    //     { date: '2025-08-11', description: 'Courses drive', amount: 250, category: 'Quotidien', subcategory: 'Supermarché', payer: p2Name, account: 'Compte Commun' },
+                    //     { date: '2025-08-15', description: 'Mensualité voiture', amount: 350, category: 'Remboursements', subcategory: 'Crédit Auto', payer: p1Name, account: 'Compte Commun' },
+                    //     { date: '2025-08-19', description: `Soirée concert`, amount: 480, category: 'Loisirs & Sorties', subcategory: 'Cinéma & Spectacles', payer: p2Name, account: 'Compte Personnel Spooky' },
+                    //     { date: '2025-08-24', description: `Plein d'essence`, amount: 90, category: 'Transports', subcategory: 'Essence / Recharge', payer: p2Name, account: 'Compte Personnel Spooky' },
+                    //     { date: '2025-08-25', description: `Dîner d'anniversaire`, amount: 200, category: 'Loisirs & Sorties', subcategory: 'Restaurants & Bars', payer: p1Name, account: 'Compte Personnel Ada' },
+                    //     { date: '2025-08-28', description: `Virement Assurance Vie`, amount: 550, category: 'Placements & Provisions', subcategory: 'Assurance Vie', payer: p1Name, account: 'Compte Personnel Ada' },
+                    //     { date: '2025-08-28', description: `Virement pour les vacances`, amount: 400, category: 'Placements & Provisions', subcategory: 'Provision Vacances', payer: p2Name, account: 'Compte Personnel Spooky' }
+                    // ];
+//
+                    // for (const budgetItem of julyBudgets) {
+                    //     await docRef.collection('budgets').add(budgetItem);
+                    // }
+                    // for (const budgetItem of augBudgets) {
+                    //     await docRef.collection('budgets').add(budgetItem);
+                    // }
+                    // for (const transaction of julyTransactions) {
+                    //     await docRef.collection('transactions').add(transaction);
+                    // }
+
+                    window.location.href = `/planning/${docRef.id}`;
+                }
+            });
+        }
+    </script>
+
+</body>
+</html>

@@ -1,0 +1,122 @@
+body {
+    font-family: 'Inter', sans-serif;
+    background-color: #f8f7f4;
+}
+.chart-container {
+    position: relative;
+    margin: auto;
+    height: 300px;
+    width: 100%;
+}
+@media (min-width: 768px) {
+    .chart-container {
+        height: 350px;
+    }
+}
+.nav-link {
+    cursor: pointer;
+    padding: 0.75rem 1rem;
+    border-bottom: 3px solid transparent;
+    transition: all 0.3s ease;
+    color: #475569;
+}
+.nav-link.active {
+    border-color: #4d7c0f; /* lime-700 */
+    color: #3f6212; /* lime-800 */
+    font-weight: 600;
+}
+.nav-link:hover {
+    background-color: #f7fee7; /* lime-50 */
+}
+.progress-bar {
+    background-color: #e5e7eb;
+    border-radius: 9999px;
+    overflow: hidden;
+}
+.progress-bar-inner {
+    height: 100%;
+    border-radius: 9999px;
+    transition: width 0.3s ease;
+}
+.card {
+    background-color: #ffffff;
+    border-radius: 0.75rem;
+    box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.05), 0 2px 4px -2px rgb(0 0 0 / 0.05);
+    padding: 1.5rem;
+}
+.modal-overlay {
+    transition: opacity 0.3s ease;
+}
+.transaction-row, .transfer-row {
+    cursor: pointer;
+}
+.month-nav-btn {
+    background-color: #f1f5f9;
+    color: #475569;
+    border-radius: 0.5rem;
+    width: 2.5rem;
+    height: 2.5rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    line-height: 1;
+    transition: background-color 0.2s;
+}
+.month-nav-btn:hover {
+    background-color: #e2e8f0;
+}
+.month-nav-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+.filter-btn {
+    padding: 0.5rem 1rem;
+    border-radius: 0.5rem;
+    border: 1px solid #cbd5e1;
+    background-color: #f8fafc;
+    transition: all 0.2s;
+}
+.filter-btn.active {
+    background-color: #ecfccb;
+    border-color: #84cc16;
+    color: #4d7c0f;
+    font-weight: 600;
+}
+details > summary {
+    cursor: pointer;
+}
+details summary::-webkit-details-marker {
+    display: none;
+}
+details summary {
+    list-style: none;
+}
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.75rem 1.5rem;
+    border-radius: 0.5rem;
+    font-weight: 600;
+    transition: all 0.2s;
+    cursor: pointer;
+}
+.btn-primary {
+    background-color: #4d7c0f;
+    color: white;
+}
+.btn-primary:hover {
+    background-color: #3f6212;
+}
+.form-input {
+    width: 100%;
+    padding: 0.75rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.5rem;
+    background-color: #f8fafc;
+}
+.form-input:focus {
+    outline: 2px solid #a3e635;
+    border-color: #84cc16;
+}
