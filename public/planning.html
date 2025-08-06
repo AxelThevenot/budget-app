@@ -259,66 +259,102 @@
             </div>
 
             <!-- Docs View -->
-            <div id="docs-view" class="view hidden card">
-                <div class="prose max-w-full">
-                    <h1>Guide d'Utilisation de l'Application Budgétaire</h1>
+            <div id="docs-view" class="view hidden">
+                <div class="docs-header text-center mb-12">
+                    <h1 class="text-4xl font-bold text-slate-800">Guide de Démarrage Rapide</h1>
+                    <p class="text-lg text-slate-500 mt-2">Maîtrisez vos finances en 5 étapes clés.</p>
+                </div>
 
-                    <h2>1. La Philosophie : Le Budget Base Zéro</h2>
-                    <p>L'objectif de cet outil n'est pas de suivre passivement vos dépenses, mais de donner une mission à chaque euro avant même qu'il ne soit dépensé. C'est le principe du <strong>budget base zéro</strong>. L'équation d'or est simple :</p>
-                    <p class="text-center font-semibold text-xl">Revenus Planifiés - Sorties Planifiées = 0 €</p>
-                    <p>Une "sortie" n'est pas seulement une dépense. C'est toute affectation d'argent : frais fixes, dépenses variables, remboursements de dettes, et surtout, <strong>l'épargne</strong>. Vous décidez de "dépenser" en épargne, ce n'est pas ce qu'il reste à la fin.</p>
+                <div class="docs-intro card mb-8">
+                    <h3 class="text-xl font-bold text-lime-700 mb-2">La Philosophie : Le Budget Base Zéro</h3>
+                    <p class="text-slate-600">L'objectif de cet outil n'est pas de simplement suivre où votre argent est allé, mais de lui donner une mission avant même de le dépenser. C'est le principe du <strong>budget base zéro</strong>. L'équation est simple : chaque euro de revenu doit être intentionnellement assigné à une sortie (dépense, épargne, remboursement) jusqu'à ce qu'il ne reste plus rien à allouer.</p>
+                    <p class="text-center font-semibold text-2xl my-4 p-4 bg-lime-50 text-lime-800 rounded-lg">Revenus Planifiés - Sorties Planifiées = 0 €</p>
+                    <p class="text-slate-600">Pensez à l'épargne non pas comme "ce qu'il reste à la fin", mais comme une dépense planifiée, une priorité à laquelle vous allouez des fonds dès le départ.</p>
+                </div>
 
-                    <h2>2. Le Processus en 5 Étapes</h2>
-
-                    <h3>Étape 1 : Configuration Initiale (Une seule fois)</h3>
-                    <p>Rendez-vous dans l'onglet <strong>⚙️ Configuration</strong> pour paramétrer l'application :</p>
-                    <ul>
-                        <li><strong>Personnes :</strong> Nommez les deux membres du foyer.</li>
-                        <li><strong>Comptes :</strong> Listez vos comptes bancaires réels (personnels, communs). Chaque compte a un mode de répartition par défaut qui aide à automatiser la saisie.</li>
-                        <li><strong>Catégories :</strong> Personnalisez vos postes de dépenses pour qu'ils reflètent votre style de vie.</li>
-                    </ul>
-
-                    <h3>Étape 2 : Établir vos Soldes de Départ (Important)</h3>
-                    <p>Pour que l'application reflète la réalité, vous devez indiquer vos soldes initiaux. C'est la seule fois où vous aurez besoin de le faire manuellement.</p>
-                    <ol>
-                        <li>Allez dans l'onglet <strong>✍️ Transactions</strong> et cliquez sur <strong>+ Ajouter une Opération</strong>.</li>
-                        <li>Créez une transaction pour <strong>chaque compte</strong> :
+                <div class="docs-flow-container space-y-4">
+                    <!-- Step 1 -->
+                    <div class="docs-step">
+                        <div class="docs-step-header">
+                            <span class="step-number">1</span>
+                            <h2 class="step-title">Configuration Initiale (Une seule fois)</h2>
+                            <svg class="step-arrow" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                        </div>
+                        <div class="docs-step-content">
+                            <p>C'est la fondation de votre planning. Prenez quelques minutes pour bien le faire, vous n'aurez plus à y toucher ensuite.</p>
                             <ul>
-                                <li><strong>Description :</strong> "Solde initial"</li>
-                                <li><strong>Montant :</strong> Le solde actuel de votre compte en banque.</li>
-                                <li><strong>Date :</strong> La date du jour.</li>
-                                <li><strong>Catégorie :</strong> Virements Internes</li>
-                                <li><strong>Sous-catégorie :</strong> <strong>(Rééquilibrage)</strong>. C'est crucial, cela indique à l'application que ce n'est pas un revenu mais un état de départ.</li>
-                                <li><strong>Du Compte :</strong> Externe</li>
-                                <li><strong>Au Compte :</strong> Le compte que vous initialisez.</li>
+                                <li><strong>Personnes :</strong> Nommez les deux membres du foyer. Cela personnalisera toute l'application.</li>
+                                <li><strong>Comptes :</strong> Listez vos comptes bancaires réels (Courant, Livret A, Compte commun...). Le "mode de répartition par défaut" est un gain de temps : il présélectionnera à qui imputer une dépense selon le compte utilisé.</li>
+                                <li><strong>Catégories :</strong> Adaptez l'arborescence à votre style de vie. Soyez précis, cela vous donnera une vision plus claire de vos habitudes de consommation.</li>
                             </ul>
-                        </li>
-                    </ol>
-                    <p class="font-semibold">Cette opération "ancre" les soldes de l'application sur vos soldes réels.</p>
-
-                    <h3>Étape 3 : Planification Mensuelle (Début de mois)</h3>
-                    <p>Dans l'onglet <strong>🗓️ Planification</strong> :</p>
-                    <ol>
-                        <li>Cliquez sur <strong>Déverrouiller</strong>.</li>
-                        <li>Listez tous vos revenus et toutes vos sorties prévues (dépenses, épargne...).</li>
-                        <li>Ajustez les montants jusqu'à ce que l'indicateur <strong>"Reste à allouer"</strong> soit à <strong>0,00 €</strong>.</li>
-                        <li>Une fois satisfait, cliquez sur <strong>Verrouiller</strong>. Votre plan devient votre tableau de bord pour le mois.</li>
-                    </ol>
-
-                    <h3>Étape 4 : Saisie du Réel (Au quotidien)</h3>
-                    <p>Dans l'onglet <strong>✍️ Transactions</strong>, enregistrez chaque opération (dépense ou revenu) au fur et à mesure qu'elle se produit. Soyez rigoureux, la qualité de votre suivi en dépend.</p>
-
-                    <h3>Étape 5 : Analyse et Rattrapage (Fin de mois / Fin d'année)</h3>
-                    <p>Dans l'onglet <strong>💳 Comptes</strong>, la section <strong>"Rattrapage Annuel des Comptes"</strong> devient votre outil de clôture. Il vous indique précisément les virements à effectuer entre vos comptes pour que la réalité colle à la théorie de vos répartitions (Prorata, 50/50, etc.).</p>
-                    <p>Le but est de s'assurer que l'argent épargné par chaque personne se retrouve bien sur son compte personnel, et que les dépenses communes ont été correctement financées par chacun selon les règles que vous avez définies.</p>
+                        </div>
+                    </div>
+                    <!-- Step 2 -->
+                    <div class="docs-step">
+                        <div class="docs-step-header">
+                            <span class="step-number">2</span>
+                            <h2 class="step-title">Ancrage au Réel : Les Soldes de Départ</h2>
+                            <svg class="step-arrow" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                        </div>
+                        <div class="docs-step-content">
+                            <p><strong>C'est l'étape la plus importante pour la justesse des calculs.</strong> L'application doit partir de la même situation que vos comptes en banque.</p>
+                            <ol>
+                                <li>Allez dans l'onglet <strong>✍️ Transactions</strong>.</li>
+                                <li>Pour chaque compte, créez une opération :
+                                    <ul>
+                                        <li><strong>Description :</strong> "Solde initial"</li>
+                                        <li><strong>Montant :</strong> Le solde actuel du compte.</li>
+                                        <li><strong>Sous-catégorie :</strong> Utilisez impérativement <strong>(Rééquilibrage)</strong>. Cela indique à l'app que ce n'est ni un revenu, ni une dépense, mais un point de départ.</li>
+                                        <li><strong>Flux :</strong> Du compte `Externe` vers le compte à initialiser.</li>
+                                    </ul>
+                                </li>
+                            </ol>
+                            <p class="pro-tip">Astuce : Faites cette opération pour tous vos comptes le même jour pour avoir une photo parfaite de votre situation de départ.</p>
+                        </div>
+                    </div>
+                    <!-- Step 3 -->
+                    <div class="docs-step">
+                        <div class="docs-step-header">
+                            <span class="step-number">3</span>
+                            <h2 class="step-title">Planification Mensuelle (Le Rituel)</h2>
+                            <svg class="step-arrow" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                        </div>
+                        <div class="docs-step-content">
+                            <p>En début de mois, dans l'onglet <strong>🗓️ Planification</strong>, donnez un travail à chaque euro.</p>
+                            <ol>
+                                <li><strong>Déverrouillez</strong> le budget pour passer en mode édition.</li>
+                                <li>Remplissez vos revenus, puis allouez chaque euro à vos dépenses fixes, variables, et à votre épargne.</li>
+                                <li>L'objectif est d'atteindre <strong>0,00 €</strong> sur l'indicateur <strong>"Reste à allouer"</strong>. Atteindre zéro ne signifie pas qu'il ne vous reste plus d'argent, mais que chaque euro a été planifié.</li>
+                                <li>Une fois terminé, <strong>Verrouillez</strong> le budget. Il devient la référence immuable à laquelle le réel sera comparé.</li>
+                            </ol>
+                        </div>
+                    </div>
+                    <!-- Step 4 -->
+                    <div class="docs-step">
+                        <div class="docs-step-header">
+                            <span class="step-number">4</span>
+                            <h2 class="step-title">Saisie du Réel (Au Quotidien)</h2>
+                            <svg class="step-arrow" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                        </div>
+                        <div class="docs-step-content">
+                            <p>La rigueur paie. Prenez l'habitude d'enregistrer vos opérations dans l'onglet <strong>✍️ Transactions</strong> dès qu'elles se produisent. Plus vous ��tes à jour, plus votre tableau de bord sera un outil de pilotage fiable.</p>
+                            <p class="pro-tip">Astuce : Prenez 5 minutes chaque soir ou tous les deux jours pour synchroniser vos dépenses. Cela devient vite une habitude simple et efficace.</p>
+                        </div>
+                    </div>
+                    <!-- Step 5 -->
+                    <div class="docs-step">
+                        <div class="docs-step-header">
+                            <span class="step-number">5</span>
+                            <h2 class="step-title">Analyse et Rattrapage (La Clôture)</h2>
+                            <svg class="step-arrow" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                        </div>
+                        <div class="docs-step-content">
+                            <p>À la fin du mois ou de l'année, l'onglet <strong>💳 Comptes</strong> vous aide à remettre les choses d'aplomb. Le module de <strong>"Rattrapage Annuel"</strong> est votre meilleur allié.</p>
+                            <p>Il compare la richesse théorique que chacun aurait dû accumuler (selon ses revenus et sa part des dépenses) avec la répartition réelle de l'argent sur vos comptes. Il vous suggère ensuite les virements exacts à faire (par exemple, du compte commun vers un compte personnel) pour que chacun récupère son dû. C'est la clé d'une gestion de couple sereine et équitable.</p>
+                        </div>
+                    </div>
                 </div>
             </div>
-
-            <!-- Specs View -->
-            <div id="specs-view" class="view hidden card prose max-w-full"></div>
-
-            <!-- Docs View -->
-            <div id="docs-view" class="view hidden card prose max-w-full"></div>
         </main>
     </div>
 
@@ -452,5 +488,24 @@
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
     <script src="/js/firebase-config.js"></script>
     <script src="/js/auth.js"></script>
+    <script>
+        // --- Accordion Logic for Docs View ---
+        document.addEventListener('DOMContentLoaded', () => {
+            const accordionHeaders = document.querySelectorAll('.docs-step-header');
+            accordionHeaders.forEach(header => {
+                header.addEventListener('click', () => {
+                    const content = header.nextElementSibling;
+                    header.classList.toggle('active');
+                    if (content.style.maxHeight) {
+                        content.style.maxHeight = null;
+                        content.style.padding = "0 1.5rem";
+                    } else {
+                        content.style.padding = "1.5rem 1.5rem";
+                        content.style.maxHeight = content.scrollHeight + "px";
+                    }
+                });
+            });
+        });
+    </script>
 </body>
 </html>

@@ -1,0 +1,7 @@
+# This file tells the gcloud CLI which files to not upload to Cloud Build.
+
+# Exclude Node.js dependencies, as they are installed fresh in the container.
+node_modules/
+
+# Exclude the Git repository history.
+.git/

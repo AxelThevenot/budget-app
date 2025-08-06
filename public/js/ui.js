@@ -22,6 +22,49 @@ const getTypeColor = (type) => {
 const formatCurrency = (amount) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(amount);
 const roundToCent = (value) => Math.round(value * 100) / 100;
 
+/**
+ * Checks if a category is used in any transaction or budget.
+ * @param {string} categoryName - The name of the category to check.
+ * @returns {boolean} True if the category is used.
+ */
+const isCategoryUsed = (categoryName) => {
+    const category = state.planning.config.categories.find(c => c.name === categoryName);
+    if (!category) return false;
+    // Check both transactions and all monthly budgets
+    const usedInTransactions = state.planning.transactions.some(t => t.category === categoryName);
+    const usedInBudgets = Object.values(state.planning.budgets).flat().some(b => b.category === categoryName);
+    return usedInTransactions || usedInBudgets;
+};
+
+/**
+ * Checks if an account is used in any transaction.
+ * @param {string} accountName - The name of the account to check.
+ * @returns {boolean} True if the account is used.
+ */
+const isAccountUsed = (accountName) => {
+    return state.planning.transactions.some(t => t.fromAccount === accountName || t.toAccount === accountName);
+};
+
+/**
+ * Sorts an array of subcategory strings, ensuring "(Autres)" always comes last
+ * while preserving the original order of all other items.
+ * @param {string[]} subcategories - The array of subcategory names.
+ * @returns {string[]} The sorted array.
+ */
+const sortSubcategories = (subcategories) => {
+    // Create a copy to avoid modifying the original array from the state
+    const sorted = [...subcategories];
+    const autresIndex = sorted.indexOf('(Autres)');
+
+    // If '(Autres)' exists and is not already at the end, move it.
+    if (autresIndex > -1 && autresIndex < sorted.length - 1) {
+        const [autresItem] = sorted.splice(autresIndex, 1); // Remove it
+        sorted.push(autresItem); // Add it to the end
+    }
+
+    return sorted;
+};
+
 const showModal = (text, actions) => {
     const modal = document.getElementById('generic-modal');
     if (!modal) return;
@@ -276,7 +319,8 @@ const renderHierarchicalBudgetView = (container, data) => {
                     <span class="col-span-2 text-right text-sm ${remaining >= 0 ? 'text-slate-500' : 'text-red-500'}">${formatCurrency(remaining)}</span>
                 </summary>
                 <div class="pl-6 mt-1 text-xs text-slate-600">
-                    ${Object.entries(catData.subcategories).map(([subcat, subData]) => {
+                    ${sortSubcategories(Object.keys(catData.subcategories)).map(subcat => {
+                        const subData = catData.subcategories[subcat];
                         const subRemaining = subData.budgeted - subData.actual;
                         return `<div class="grid grid-cols-10 gap-2 items-center py-1">
                             <span class="col-span-4">${subcat}</span>
@@ -644,13 +688,12 @@ const renderEditablePlanningView = (container, budgetItems, isLocked) => {
         if (categoriesForType.length === 0) return;
 
         categoriesForType.forEach(cat => {
-            const itemsForCategory = budgetItems.filter(item => cat.subcategories.includes(item.subcategory));
-            const budgetedSubcategories = new Set(itemsForCategory.map(item => item.subcategory));
+            const itemsForCategory = budgetItems.filter(item => item.category === cat.name);
             const catTotalBudgeted = itemsForCategory.reduce((sum, item) => sum + item.amount, 0);
 
+            // Determine if there's anything to show for this category
             if (itemsForCategory.length > 0 || !isLocked) {
-                 hasContentForType = true;
-                 totalTypeBudgeted += catTotalBudgeted;
+                hasContentForType = true;
 
                 let categoryTableHtml = `<div class="mb-4">
                     <h4 class="font-semibold text-lime-700 mb-1">${cat.name}</h4>
@@ -661,31 +704,43 @@ const renderEditablePlanningView = (container, budgetItems, isLocked) => {
                         </tr></thead>` : ''}
                         <tbody>`;
 
-                itemsForCategory.forEach(item => {
-                    const isRevenue = type === 'Revenus';
-                    categoryTableHtml += `<tr class="border-b border-slate-100 group" data-id="${item.id}">
-                        <td class="p-2"><input type="text" class="w-full p-1 border rounded-md budget-item-desc" value="${item.description}" placeholder="Description (optionnel)" ${isLocked ? 'disabled' : ''}></td>
-                        <td class="p-2"><select class="w-full p-1 border rounded-md bg-slate-50 budget-item-subcategory" ${isLocked ? 'disabled' : ''}>${cat.subcategories.map(sc => `<option value="${sc}" ${sc === item.subcategory ? 'selected' : ''}>${sc}</option>`).join('')}</select></td>
-                        <td class="p-2"><select class="w-full p-1 border rounded-md bg-slate-50 budget-item-repartition" ${isLocked ? 'disabled' : ''}>${getRepartitionOptionsHTML(item.repartition, isRevenue)}</select></td>
-                        <td class="p-2 relative">
-                            <input type="number" step="0.01" class="w-full p-1 border rounded-md text-right budget-item-amount" value="${item.amount}" ${isLocked ? 'disabled' : ''}>
-                            ${isLocked ? '' : '<button class="delete-budget-item absolute -right-2 top-1 text-red-400 hover:text-red-600 text-lg font-bold opacity-0 group-hover:opacity-100 transition-opacity">&times;</button>'}
-                        </td></tr>`;
+                // New, robust rendering logic with correct sorting
+                const sortedSubcategories = sortSubcategories(cat.subcategories);
+
+                // 1. Render all budgeted items first
+                sortedSubcategories.forEach(sc => {
+                    const budgetedItemsForSubcat = itemsForCategory.filter(item => item.subcategory === sc);
+                    if (budgetedItemsForSubcat.length > 0) {
+                        budgetedItemsForSubcat.forEach(item => {
+                            const isRevenue = type === 'Revenus';
+                            categoryTableHtml += `<tr class="border-b border-slate-100 group" data-id="${item.id}">
+                                <td class="p-2"><input type="text" class="w-full p-1 border rounded-md budget-item-desc" value="${item.description}" placeholder="Description (optionnel)" ${isLocked ? 'disabled' : ''}></td>
+                                <td class="p-2"><select class="w-full p-1 border rounded-md bg-slate-50 budget-item-subcategory" ${isLocked ? 'disabled' : ''}>${sortedSubcategories.map(s => `<option value="${s}" ${s === sc ? 'selected' : ''}>${s}</option>`).join('')}</select></td>
+                                <td class="p-2"><select class="w-full p-1 border rounded-md bg-slate-50 budget-item-repartition" ${isLocked ? 'disabled' : ''}>${getRepartitionOptionsHTML(item.repartition, isRevenue)}</select></td>
+                                <td class="p-2 relative">
+                                    <input type="number" step="0.01" class="w-full p-1 border rounded-md text-right budget-item-amount" value="${item.amount}" ${isLocked ? 'disabled' : ''}>
+                                    ${isLocked ? '' : '<button class="delete-budget-item absolute -right-2 top-1 text-red-400 hover:text-red-600 text-lg font-bold opacity-0 group-hover:opacity-100 transition-opacity">&times;</button>'}
+                                </td></tr>`;
+                        });
+                    }
                 });
 
+                // 2. Render all unbudgeted items last (if not locked)
                 if (!isLocked) {
-                    cat.subcategories.forEach(sc => {
-                        if (!budgetedSubcategories.has(sc)) {
+                    sortedSubcategories.forEach(sc => {
+                        const budgetedItemsForSubcat = itemsForCategory.filter(item => item.subcategory === sc);
+                        if (budgetedItemsForSubcat.length === 0) {
                             categoryTableHtml += `<tr class="add-unbudgeted-item cursor-pointer hover:bg-lime-50/50" data-category="${cat.name}" data-subcategory="${sc}">
                                                     <td class="p-2" colspan="4">
-                                                        <span class="unbudgeted-text">Non budgétisé:</span>
-                                                        <span class="category-name-text ml-2">${sc}</span>
+                                                        <span class="unbudgeted-text text-slate-500">Non budgétisé:</span>
+                                                        <span class="category-name-text ml-2 font-bold">${sc}</span>
                                                         <span class="text-lime-600 font-bold float-right">+</span>
                                                     </td>
                                                   </tr>`;
                         }
                     });
                 }
+
                 categoryTableHtml += `</tbody><tfoot class="font-bold bg-slate-50"><tr>
                     <td class="p-2" colspan="3">${isLocked ? '' : `<button data-category="${cat.name}" class="add-budget-item-btn text-lime-700 hover:text-lime-800 text-xs font-bold">+ Ajouter une ligne</button>`}</td>
                     <td class="p-2 text-right">${formatCurrency(catTotalBudgeted)}</td>
@@ -885,22 +940,24 @@ const renderPlanningSummaryDashboard = (month) => {
 
     let byType = {};
     state.planning.config.types.forEach(t => byType[t] = 0);
-    let byRep = { 'Personnel (Personne 1)': 0, 'Personnel (Personne 2)': 0, 'PRORATA': 0, 'EGAL': 0 };
+    let byPot = { 'PRORATA': 0, 'EGAL': 0, 'Individuel': 0 };
 
     budgetItems.forEach(item => {
-        const cat = state.planning.config.categories.find(c => c.subcategories.includes(item.subcategory));
+        const cat = state.planning.config.categories.find(c => c.name === item.category);
         if(cat) {
             byType[cat.type] += item.amount;
-            if (cat.type !== 'Revenus') {
-                if (byRep[item.repartition] !== undefined) {
-                    byRep[item.repartition] += item.amount;
+            if (cat.type !== 'Revenus' && cat.type !== 'Virement') {
+                if (item.repartition === 'Personnel P1' || item.repartition === 'Personnel P2') {
+                    byPot['Individuel'] += item.amount;
+                } else if (byPot[item.repartition] !== undefined) {
+                    byPot[item.repartition] += item.amount;
                 }
             }
         }
     });
 
     const totalIncome = byType['Revenus'] || 0;
-    const totalOutflowsByRep = Object.values(byRep).reduce((a, b) => a + b, 0);
+    const totalOutflowsByPot = Object.values(byPot).reduce((a, b) => a + b, 0);
 
     container.innerHTML = `
         <div class="space-y-4 text-sm">
@@ -914,12 +971,12 @@ const renderPlanningSummaryDashboard = (month) => {
                 `).join('')}
             </div>
             <div>
-                <h5 class="font-bold mb-1 mt-3">Répartition des Sorties</h5>
-                 ${Object.entries(byRep).filter(([_, amount]) => amount > 0).map(([rep, amount]) => `
+                <h5 class="font-bold mb-1 mt-3">Répartition des Sorties (par Pot)</h5>
+                 ${Object.entries(byPot).filter(([_, amount]) => amount > 0).map(([pot, amount]) => `
                     <div class="flex justify-between">
                         <span>
-                            ${getRepartitionLabel(rep)}
-                            ${totalOutflowsByRep > 0 ? `<span class="text-xs text-slate-500">(${(amount / totalOutflowsByRep * 100).toFixed(0)}%)</span>` : ''}
+                            ${pot}
+                            ${totalOutflowsByPot > 0 ? `<span class="text-xs text-slate-500">(${(amount / totalOutflowsByPot * 100).toFixed(0)}%)</span>` : ''}
                         </span>
                         <span class="font-semibold">${formatCurrency(amount)}</span>
                     </div>
@@ -1128,6 +1185,10 @@ const renderAnnualCatchup = (transactions) => {
     Object.keys(potActual).forEach(potName => {
         const potHasDetails = accountDetails[potName] && accountDetails[potName].length > 0;
         const finalTarget = potFinalTarget[potName];
+        const initialTarget = potInitialTarget[potName] || 0;
+        const rebalancingHtml = initialTarget !== 0
+            ? `<div class="text-xs text-slate-500 font-normal">dont rééquilibrage: ${formatCurrency(initialTarget)}</div>`
+            : '';
 
         html += `
             <tr class="border-b border-slate-200">
@@ -1161,7 +1222,7 @@ const renderAnnualCatchup = (transactions) => {
                     </details>
                 </td>
                 <td class="p-2 text-right">${formatCurrency(potActual[potName])}</td>
-                <td class="p-2 text-right">${formatCurrency(finalTarget)}</td>
+                <td class="p-2 text-right">${formatCurrency(finalTarget)}${rebalancingHtml}</td>
                 <td class="p-2 text-right font-bold ${potDeltas[potName] >= 0 ? 'text-green-600' : 'text-red-600'}">${formatCurrency(potDeltas[potName])}</td>
             </tr>
         `;
@@ -1271,11 +1332,12 @@ const renderConfig = () => {
     if (accountsContainer) {
         accountsContainer.innerHTML = '';
         state.planning.config.accounts.forEach((acc, index) => {
+            const isUsed = isAccountUsed(acc.name);
             const div = document.createElement('div');
             div.className = 'flex items-center space-x-2';
             div.innerHTML = `
                 <input type="text" value="${acc.name}" data-index="${index}" class="config-account-name w-1/2 p-1 border rounded-lg">
-                <select data-index="${index}" class="config-account-repartition w-1/2 p-1 border rounded-lg">
+                <select data-index="${index}" class="config-account-repartition w-1/2 p-1 border rounded-lg" ${isUsed ? 'disabled' : ''}>
                     ${getRepartitionOptionsHTML(acc.repartition)}
                 </select>
                 <button data-account-name="${acc.name}" class="delete-account-btn text-red-400 hover:text-red-600 text-lg font-bold">&times;</button>
@@ -1288,6 +1350,7 @@ const renderConfig = () => {
     if (categoriesContainer) {
         categoriesContainer.innerHTML = '';
         state.planning.config.categories.forEach((cat, index) => {
+            const isUsed = isCategoryUsed(cat.name);
             const div = document.createElement('div');
             div.className = 'p-3 border rounded-lg';
             div.innerHTML = `
@@ -1296,12 +1359,12 @@ const renderConfig = () => {
                         <input type="text" value="${cat.name}" data-index="${index}" class="config-category-name p-1 border rounded-lg font-semibold w-full">
                         <button data-category-name="${cat.name}" class="delete-category-btn text-red-400 hover:text-red-600 text-lg font-bold ml-2">&times;</button>
                     </div>
-                    <select data-index="${index}" class="config-category-type p-1 border rounded-lg">
+                    <select data-index="${index}" class="config-category-type p-1 border rounded-lg" ${isUsed ? 'disabled' : ''}>
                         ${state.planning.config.types.map(t => `<option value="${t}" ${t === cat.type ? 'selected' : ''}>${t}</option>`).join('')}
                     </select>
                 </div>
                 <div class="mt-2 pl-2 border-l-2 border-slate-200 space-y-1" data-cat-index="${index}">
-                    ${cat.subcategories.map((sc, scIndex) => {
+                    ${sortSubcategories(cat.subcategories).map((sc, scIndex) => {
                         const isAutres = sc === '(Autres)';
                         return `
                         <div class="flex items-center justify-between">
@@ -1342,7 +1405,7 @@ const populateFormDropdowns = (formIdPrefix) => {
     const updateSubcategoriesAndFields = () => {
         const selectedCategoryName = categorySelect.value;
         const category = state.planning.config.categories.find(c => c.name === selectedCategoryName);
-        subcategorySelect.innerHTML = category ? category.subcategories.map(sc => `<option value="${sc}">${sc}</option>`).join('') : '';
+        subcategorySelect.innerHTML = category ? sortSubcategories(category.subcategories).map(sc => `<option value="${sc}">${sc}</option>`).join('') : '';
         if (category) {
             const isRevenue = category.type === 'Revenus';
             fromAccountSelect.disabled = isRevenue;

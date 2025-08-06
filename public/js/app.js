@@ -7,6 +7,7 @@
 
 let planningRef;
 let unsubscribe; // To detach the Firestore listener
+let isInitialLoad = true; // Flag for initial data load
 
 /**
  * Initializes the application, setting up authentication listener and loading data.
@@ -28,6 +29,31 @@ const init = () => {
 };
 
 /**
+ * Refreshes only the content of the currently active view.
+ * This prevents a full page reload on every data change.
+ */
+const refreshCurrentView = () => {
+    switch (state.currentView) {
+        case 'dashboard':
+            renderDashboard();
+            break;
+        case 'transactions':
+            renderTransactions();
+            break;
+        case 'planning':
+            renderPlanning(state.currentMonth);
+            break;
+        case 'accounts':
+            renderAccountsView();
+            break;
+        case 'config':
+            renderConfig();
+            break;
+        // 'docs' view is static, no need to refresh.
+    }
+};
+
+/**
  * Loads planning data from Firestore and sets up a real-time listener.
  * @param {string} userEmail - The email of the currently authenticated user.
  */
@@ -37,7 +63,6 @@ const loadData = (userEmail) => {
             const planningData = doc.data();
             console.log("Données Firestore reçues :", planningData);
 
-            // Check for permissions
             const member = planningData.members.find(m => m.email === userEmail);
             if (!member) {
                 alert("Vous n'avez pas accès à ce planning.");
@@ -49,15 +74,25 @@ const loadData = (userEmail) => {
             state.user.email = userEmail;
             state.user.role = member.role;
 
-            // Set the initial month to the most recent one with a budget, or the current month
-            const budgetedMonths = Object.keys(state.planning.budgets || {});
-            if (budgetedMonths.length > 0) {
-                state.currentMonth = budgetedMonths.sort().reverse()[0];
+            if (isInitialLoad) {
+                const budgetedMonths = Object.keys(state.planning.budgets || {});
+                if (budgetedMonths.length > 0) {
+                    // Sort months chronologically and select the last one
+                    const sortedMonths = budgetedMonths.sort((a, b) => {
+                        const [monthA, yearA] = a.split(' ');
+                        const [monthB, yearB] = b.split(' ');
+                        return new Date(`${monthA} 1, ${yearA}`) - new Date(`${monthB} 1, ${yearB}`);
+                    });
+                    state.currentMonth = sortedMonths[sortedMonths.length - 1];
+                } else {
+                    state.currentMonth = getMonthYear(new Date());
+                }
+                renderAll();
+                isInitialLoad = false; // Unset the flag after the first full render
             } else {
-                state.currentMonth = getMonthYear(new Date());
+                // For all subsequent updates, only refresh the current view's content
+                refreshCurrentView();
             }
-
-            renderAll();
         } else {
             alert("Ce planning n'existe pas.");
             window.location.href = '/home';
@@ -309,13 +344,6 @@ const getAccountsChartData = () => {
     };
 };
 
-const isCategoryUsed = (categoryName) => {
-    const category = state.planning.config.categories.find(c => c.name === categoryName);
-    if (!category) return false;
-    const subcategories = category.subcategories;
-    return state.planning.transactions.some(t => t.category === categoryName) || Object.values(state.planning.budgets).flat().some(b => subcategories.includes(b.subcategory));
-};
-
 // --- Event Listeners ---
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -366,7 +394,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const category = state.planning.config.categories.find(c => c.name === categoryName);
                 if (!category) return;
                 if (!state.planning.budgets[month]) state.planning.budgets[month] = [];
-                state.planning.budgets[month].push({ id: Date.now(), description: '', subcategory: category.subcategories[0], amount: 0, repartition: 'PRORATA' });
+                state.planning.budgets[month].push({ id: Date.now(), description: '', category: categoryName, subcategory: category.subcategories[0], amount: 0, repartition: 'PRORATA' });
                 await updateField(`budgets.${month}`, state.planning.budgets[month]);
             } else if (e.target.matches('#create-empty-budget-btn')) {
                 const month = state.currentMonth;
@@ -391,7 +419,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const categoryName = row.dataset.category;
                 const subcategoryName = row.dataset.subcategory;
                 if (!state.planning.budgets[month]) state.planning.budgets[month] = [];
-                state.planning.budgets[month].push({ id: Date.now(), description: subcategoryName, subcategory: subcategoryName, amount: 0, repartition: 'PRORATA' });
+                state.planning.budgets[month].push({ id: Date.now(), description: subcategoryName, category: categoryName, subcategory: subcategoryName, amount: 0, repartition: 'PRORATA' });
                 await updateField(`budgets.${month}`, state.planning.budgets[month]);
             }
         });
@@ -562,7 +590,16 @@ document.addEventListener('DOMContentLoaded', () => {
             const catIndex = e.target.dataset.catIndex;
             const newSubcategory = e.target.value.trim();
             const newCategories = [...state.planning.config.categories];
-            newCategories[catIndex].subcategories.push(newSubcategory);
+            const currentSubcategories = newCategories[catIndex].subcategories;
+
+            // --- VALIDATION ---
+            if (newSubcategory === '(Autres)' && currentSubcategories.includes('(Autres)')) {
+                showModal("La sous-catégorie \"(Autres)\" existe déjà pour cette catégorie.", [{text: 'OK', class: 'btn btn-primary'}]);
+                e.target.value = ''; // Clear the input
+                return; // Stop the process
+            }
+
+            currentSubcategories.push(newSubcategory);
             await updateField('config.categories', newCategories);
         }
     });
